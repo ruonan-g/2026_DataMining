@@ -1,0 +1,21 @@
+﻿metric,value,note
+n_template_pairs,25.0,旧版正负原型组数（每组 3 句）
+pos_neg_cosine_mean,0.8414860367774963,25 组正负原型质心余弦均值
+pos_neg_cosine_median,0.8834710717201233,中位数
+pos_neg_cosine_min,0.6063434481620789,最小值
+pos_neg_cosine_max,0.9546588063240051,最大值（第 1 组，业绩类）
+pos_neg_cosine_pairs_gt_0_8,17.0,余弦超过 0.8 的原型组数
+n_news_scored,220542.0,计算旧原型得分的去重新闻数
+proto_score_mean,0.06913436204195023,旧原型得分均值
+proto_score_median,0.11182379722595215,旧原型得分中位数
+proto_score_std,0.18419387936592102,旧原型得分标准差
+proto_score_q05,-0.26971588730812074,5% 分位数
+proto_score_q95,0.34045062661170955,95% 分位数
+proto_score_positive_share,0.6851030642689374,旧原型得分为正的比例
+lex_weak_pos_n,66291.0,词典弱标签为正的新闻数
+lex_weak_neg_n,34073.0,词典弱标签为负的新闻数
+proto_mean_on_lex_pos,0.17839281260967255,词典弱标签为正组的旧原型得分均值
+proto_mean_on_lex_neg,-0.15474234521389008,词典弱标签为负组的旧原型得分均值
+proto_positive_share_on_lex_neg,0.125935491444839,词典弱标签为负但旧原型得分为正的占比
+proto_positive_share_on_lex_pos,0.944110060189166,词典弱标签为正且旧原型得分为正的占比
+corr_proto_lexnet_pearson,0.559629040975144,旧原型得分与词典净分 Pearson 相关

@@ -1,0 +1,440 @@
+
+########## run_all 开始 2026-12-21T14:25:11 阶段=['audit', 'factors', 'eval', 'event', 'figures'] ##########
+
+==============================================================================
+[14:25:11] 开始阶段：audit
+==============================================================================
+========================================================================
+数据审计摘要
+========================================================================
+raw_files_years                                 5   data/rawdata 下 5 个年度财联社新闻文件
+raw_total_rows                             236384   原始新闻总行数
+processed_total_rows                       236384   处理后新闻总行数（2022-01-02 ~ 2026-12-08）
+processed_mapped_rows                      229269   related_code 非空的行数
+processed_mapping_coverage                 0.9699   映射覆盖率
+processed_min_time                     2022-01-02 08:41:29   处理后最早时间
+processed_max_time                     2026-12-08 21:54:51   处理后最晚时间
+processed_after_close_share                0.9311   全部处理后新闻中 15:00 及以后发布的占比
+sample_rows_before_dedup                   220544   样本区间（2022-01-01~2026-08-08）且 related_code 非空
+sample_duplicate_rows_removed                   2   标题+时间+代码完全重复行（保留首条）
+sample_rows_after_dedup                    220542   去重后的建模样本
+sample_unique_codes                          5526   去重样本涉及股票代码数
+sample_after_close_share                   0.9296   样本中 15:00 及以后发布占比
+sample_mapped_same_day                      15002   交易日 15:00 前发布，可计入当日因子
+sample_mapped_next_day                     205540   15:00 后或非交易日发布，计入下一交易日
+sample_mapped_outside_signal                   94   映射到 2026-08-07 之后（信号区间外，剔除）
+price_universe_codes                         4605   价格缓存股票池（当前在市沪深 A 股，不含北交所/已退市）
+sample_rows_in_price_universe              187043   样本中属于价格股票池的新闻数
+sample_share_in_price_universe             0.8481   样本中属于价格股票池的占比
+model_news_rows                            186963   最终进入因子矩阵的新闻数（价格池且信号区间内）
+stock_day_count                            176326   最终样本的股票-交易日观测数
+stock_day_mean                         1.0603257602395564   平均每只股票每活跃日新闻条数
+stock_day_median                              1.0   中位数
+stock_day_p95                                 2.0   95% 分位数
+stock_day_max                                   6   最大值
+active_codes_mean                      712.6100628930818   活跃股票池均值（过去 5 个交易日内有映射新闻）
+active_codes_min                               91   最小值，日期 2022-01-04
+active_codes_max                             2903   最大值，日期 2024-04-30
+daily_news_mean                        167.9811320754717   平均每个交易日映射新闻条数（价格池）
+daily_news_median                           151.0   中位数
+daily_news_max                               1143   最大值，日期 2024-04-29
+signal_days                                  1113   信号区间 2022-01-04 ~ 2026-08-07 交易日数
+price_days                                   1199   价格缓存交易日数 2022-01-04 ~ 2026-12-15
+price_missing_share                        0.0438   价格矩阵缺失值占比
+
+分年度统计：
+ year  processed_rows  processed_mapped_rows  sample_rows_dedup  model_news_rows  unique_codes_model  after_close_share  active_codes_mean
+ 2022           57821                  55349              55349            47482                4011           0.864948         818.285124
+ 2023           52561                  50840              50840            43057                4230           0.885031         772.198347
+ 2024           53110                  51335              51334            43214                4325           0.987318         755.657025
+ 2025           43148                  42303              42303            35687                4398           0.984398         617.691358
+ 2026           29744                  29442              20716            17523                4079           0.956604         522.708333
+
+同股同日新闻条数分布：
+ n_articles_per_stock_day  n_stock_days  share_stock_days  cum_share
+                        1        166620          0.944954   0.944954
+                        2          8897          0.050458   0.995412
+                        3           705          0.003998   0.999410
+                        4            88          0.000499   0.999909
+                        5            14          0.000079   0.999989
+                        6             2          0.000011   1.000000
+
+表格已保存到：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables
+[14:25:20] 阶段 audit 完成，耗时 8.5s
+
+==============================================================================
+[14:25:20] 开始阶段：factors
+==============================================================================
+样本：去重前 220544 条，去除重复 2 条，去重后 220542 条；句向量 (220542, 512)
+词典打分完成：非零净分占比 0.602，弱标签 +1=66291, -1=34073, 弃权=120178
+旧原型诊断完成：25 组正负原型余弦均值 = 0.841，最大 = 0.955（第 1 组）
+训练弱监督情绪分类器（逐年 walk-forward，逻辑回归 C=1.0）...
+  walk-forward 2023: train=23653, scored=50840, weak-label acc=0.9630, macroF1=0.9581 (1.7s)
+  walk-forward 2024: train=46025, scored=51334, weak-label acc=0.9688, macroF1=0.9653 (3.5s)
+  walk-forward 2025: train=71482, scored=42303, weak-label acc=0.9577, macroF1=0.9546 (5.2s)
+  walk-forward 2026: train=90417, scored=20716, weak-label acc=0.9534, macroF1=0.9497 (7.6s)
+固定留出检验（<=2024 训练，2025-2026 评估）：acc=0.9541, macroF1=0.9506, majority=0.6305, n=28882
+映射到交易日：价格池内且落在信号区间的新闻 186963 条（剔除区间外 80 条）
+因子面板已保存：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\factor_v2\factor_panel.npz
+  ATT_8, CLS_5, CLS_8, CLS_daily, LEGACY, LEX_5, LEX_8, LEX_daily, NAR_5, NAR_8, NAR_binary, NAR_daily, PROTO_corr_daily, PROTO_corr_ema31, PROTO_corr_ema5
+因子构造耗时 55.2s
+[14:26:16] 阶段 factors 完成，耗时 56.3s
+
+==============================================================================
+[14:26:16] 开始阶段：eval
+==============================================================================
+
+[因子比较 2023-2026 活跃池] h=1 IC 一览：
+          factor      IC    t_NW  Q5_minus_Q1_pct
+           NAR_8 +0.0195 +9.6287          +0.0952
+      NAR_binary +0.0194 +9.5555          +0.0965
+           NAR_5 +0.0147 +8.0180          +0.0497
+          LEGACY +0.0130 +5.2933          +0.1814
+       NAR_daily +0.0094 +5.5493          -0.0186
+           LEX_8 +0.0051 +1.9057          +0.0715
+     LEGACY_lag1 +0.0047 +1.9368          +0.0902
+ PROTO_corr_ema5 +0.0046 +1.7968          +0.0885
+           LEX_5 +0.0042 +1.6300          +0.0696
+PROTO_corr_ema31 +0.0039 +1.5824          +0.0855
+           CLS_8 +0.0023 +0.8568          +0.0685
+           CLS_5 +0.0015 +0.5932          +0.0720
+       LEX_daily +0.0006 +0.3448          +0.0429
+       CLS_daily -0.0007 -0.3518          +0.0368
+
+[NAR_8 主检验]
+           window  h  n_days      IC     t_NW  Q5_minus_Q1_pct
+             full  1    1113 +0.0192 +11.1120          +0.0971
+             full  5    1113 +0.0293 +10.1896          +0.3529
+             full 10    1113 +0.0335  +9.2986          +0.5267
+    dev_2022_2024  1     726 +0.0199 +10.2195          +0.1060
+    dev_2022_2024  5     726 +0.0305  +9.5975          +0.3998
+    dev_2022_2024 10     726 +0.0341  +8.4518          +0.5846
+holdout_2025_2026  1     387 +0.0179  +5.3100          +0.0804
+holdout_2025_2026  5     387 +0.0271  +4.7328          +0.2647
+holdout_2025_2026 10     387 +0.0324  +4.6050          +0.4179
+
+[稳健性 full h=1]
+                     test  n_days      IC     t_NW  Q5_minus_Q1_pct
+          baseline_active    1113 +0.0192 +11.1120          +0.0971
+        lag_1_trading_day    1112 +0.0090  +5.2346          +0.0774
+               NAR_binary    1112 +0.0191 +11.0474          +0.0958
+                decay_0.5    1113 +0.0147  +9.3742          +0.0530
+                NAR_daily    1113 +0.0096  +6.5978          -0.0037
+       all_price_universe    1113 +0.0150  +8.3173          +0.0538
+exclude_top5pct_news_days    1057 +0.0192 +10.6530          +0.0983
+      exclude_Apr_Aug_Oct     851 +0.0191  +9.4854          +0.1021
+           2023_2026_only     871 +0.0195  +9.6287          +0.0952
+
+[Fama-MacBeth 2023-2026，关键系数]
+                spec  h variable    coef     t_NW  n_days
+     S2_NAR+controls  1    NAR_8 +0.0094  +5.5963     871
+         S4_NAR+tone  1    NAR_8 +0.0224 +10.1848     871
+         S4_NAR+tone  1    CLS_5 +0.0081  +3.2685     871
+         S4_NAR+tone  1    LEX_8 +0.0018  +0.6915     871
+S5_NAR+tone+controls  1    NAR_8 +0.0096  +5.0402     871
+S5_NAR+tone+controls  1    CLS_5 -0.0015  -0.7030     871
+S5_NAR+tone+controls  1    LEX_8 +0.0022  +1.0504     871
+     S2_NAR+controls  5    NAR_8 +0.0125  +4.7579     871
+         S4_NAR+tone  5    NAR_8 +0.0332  +8.8580     871
+         S4_NAR+tone  5    CLS_5 +0.0130  +3.1626     871
+         S4_NAR+tone  5    LEX_8 +0.0018  +0.3980     871
+S5_NAR+tone+controls  5    NAR_8 +0.0140  +4.7616     871
+S5_NAR+tone+controls  5    CLS_5 -0.0005  -0.1495     871
+S5_NAR+tone+controls  5    LEX_8 +0.0035  +0.9524     871
+     S2_NAR+controls 10    NAR_8 +0.0161  +5.1053     871
+         S4_NAR+tone 10    NAR_8 +0.0397  +9.0781     871
+         S4_NAR+tone 10    CLS_5 +0.0152  +2.8935     871
+         S4_NAR+tone 10    LEX_8 -0.0000  -0.0046     871
+S5_NAR+tone+controls 10    NAR_8 +0.0180  +5.2278     871
+S5_NAR+tone+controls 10    CLS_5 +0.0017  +0.4150     871
+S5_NAR+tone+controls 10    LEX_8 +0.0014  +0.3031     871
+
+[组合回测 日频，全样本]
+              gross_spread: annRet= +24.47% vol=  9.45% sharpe=+2.59 mdd=-12.61%
+                gross_long: annRet=  +7.96% vol= 25.17% sharpe=+0.32 mdd=-36.69%
+           gross_short_leg: annRet= +16.51% vol= 25.58% sharpe=+0.65 mdd=-35.92%
+          benchmark_active: annRet=  -0.41% vol= 24.81% sharpe=-0.02 mdd=-42.78%
+     excess_long_vs_active: annRet=  +8.36% vol=  4.54% sharpe=+1.84 mdd= -4.64%
+       net_spread_cost5bps: annRet=  +9.94% vol=  9.45% sharpe=+1.05 mdd=-15.94%
+      net_spread_cost10bps: annRet=  -4.59% vol=  9.45% sharpe=-0.48 mdd=-24.29%
+         net_long_cost5bps: annRet=  -0.50% vol= 25.17% sharpe=-0.02 mdd=-46.56%
+        net_long_cost10bps: annRet=  -8.96% vol= 25.17% sharpe=-0.36 mdd=-54.89%
+            avg_spread_pct: 0.0971
+                  win_rate: 0.5714
+               avg_TO_long: 0.6713
+              avg_TO_short: 0.4817
+                    n_days: 1113.0000
+
+[组合回测 5 日分块，全样本 / 留出期]
+    full_2022_2026         gross_spread: annRet= +20.45% vol=  9.74% sharpe=+2.10 mdd= -9.31%
+    full_2022_2026 net_spread_cost10bps: annRet= +11.33% vol=  9.74% sharpe=+1.16 mdd=-10.42%
+    full_2022_2026   avg_turnover_total: 1.8092
+    full_2022_2026             n_blocks: 222.0000
+ holdout_2025_2026         gross_spread: annRet= +12.70% vol= 13.39% sharpe=+0.95 mdd=-13.72%
+ holdout_2025_2026 net_spread_cost10bps: annRet=  +3.60% vol= 13.39% sharpe=+0.27 mdd=-18.12%
+ holdout_2025_2026   avg_turnover_total: 1.8067
+ holdout_2025_2026             n_blocks: 77.0000
+
+[安慰剂检验 留出期 h=1] days=387, obs mean IC=+0.0179, null mean=-0.00004, null sd of mean=0.00218, two-sided p=0.0010 (B=1000)
+
+评估完成，耗时 163.7s；表格保存在 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables
+[14:29:00] 阶段 eval 完成，耗时 163.8s
+
+==============================================================================
+[14:29:00] 开始阶段：event
+==============================================================================
+事件样本：186963 条（价格池、信号区间内），唯一交易日 1113 个
+
+事件研究摘要（abn_mean_pct / t_day_nw）
+         all: k0 +0.239% (day-t +15.8, n=184288) | k1 -0.060% (day-t -4.2, n=185097) | k2 -0.061% (day-t -4.7, n=185636) | k5 -0.040% (day-t -3.0, n=185828) | k10 -0.024% (day-t -1.9, n=186446)
+     lex_pos: k0 +0.849% (day-t +30.8, n=56025) | k1 +0.007% (day-t -0.5, n=56221) | k2 -0.027% (day-t -2.2, n=56309) | k5 -0.038% (day-t -1.7, n=56317) | k10 -0.036% (day-t -0.7, n=56373)
+     lex_neg: k0 -1.104% (day-t -23.7, n=26611) | k1 -0.170% (day-t -4.8, n=26667) | k2 -0.070% (day-t -1.7, n=26922) | k5 -0.031% (day-t -1.6, n=26998) | k10 +0.026% (day-t -0.2, n=27085)
+ lex_neutral: k0 +0.255% (day-t +14.5, n=101652) | k1 -0.067% (day-t -3.9, n=102209) | k2 -0.077% (day-t -5.0, n=102405) | k5 -0.044% (day-t -2.8, n=102513) | k10 -0.031% (day-t -2.1, n=102988)
+     cls_pos: k0 +0.613% (day-t +28.7, n=92711) | k1 -0.018% (day-t -1.1, n=93204) | k2 -0.039% (day-t -2.5, n=93232) | k5 -0.038% (day-t -1.5, n=93249) | k10 -0.024% (day-t -0.6, n=93441)
+     cls_neg: k0 -0.655% (day-t -15.5, n=37591) | k1 -0.144% (day-t -4.6, n=37646) | k2 -0.117% (day-t -4.3, n=38041) | k5 -0.047% (day-t -2.6, n=38201) | k10 +0.004% (day-t -1.1, n=38357)
+ cls_neutral: k0 +0.202% (day-t +4.3, n=7200) | k1 -0.017% (day-t +0.2, n=7230) | k2 -0.079% (day-t -1.9, n=7241) | k5 -0.061% (day-t -1.5, n=7259) | k10 -0.007% (day-t -0.4, n=7294)
+
+事件研究表已保存：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables\event_study.csv
+[14:29:01] 阶段 event 完成，耗时 1.3s
+
+==============================================================================
+[14:29:01] 开始阶段：figures
+==============================================================================
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig01_data_overview.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig02_prototype_diagnostics.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig03_legacy_vs_corrected.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig04_factor_comparison.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig05_nar_quintiles.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig06_cumulative_spreads.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig07_decay_sensitivity.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig08_event_study.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig09_nar_yearly.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig10_robustness.png
+全部图表已生成：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures
+[14:29:05] 阶段 figures 完成，耗时 4.1s
+
+########## run_all 全部完成，总耗时 233.9s；日志：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\run_log.txt ##########
+
+########## run_all 开始 2026-12-21T19:25:54 阶段=['audit', 'factors', 'eval', 'event', 'figures'] ##########
+
+==============================================================================
+[19:25:54] 开始阶段：audit
+==============================================================================
+========================================================================
+数据审计摘要
+========================================================================
+raw_files_years                                 5   data/rawdata 下 5 个年度财联社新闻文件
+raw_total_rows                             236384   原始新闻总行数
+processed_total_rows                       236384   处理后新闻总行数（2022-01-02 ~ 2026-12-08）
+processed_mapped_rows                      229269   related_code 非空的行数
+processed_mapping_coverage                 0.9699   映射覆盖率
+processed_min_time                     2022-01-02 08:41:29   处理后最早时间
+processed_max_time                     2026-12-08 21:54:51   处理后最晚时间
+processed_after_close_share                0.9311   全部处理后新闻中 15:00 及以后发布的占比
+sample_rows_before_dedup                   220544   样本区间（2022-01-01~2026-08-08）且 related_code 非空
+sample_duplicate_rows_removed                   2   标题+时间+代码完全重复行（保留首条）
+sample_rows_after_dedup                    220542   去重后的建模样本
+sample_unique_codes                          5526   去重样本涉及股票代码数
+sample_after_close_share                   0.9296   样本中 15:00 及以后发布占比
+sample_mapped_same_day                      15002   交易日 15:00 前发布，可计入当日因子
+sample_mapped_next_day                     205540   15:00 后或非交易日发布，计入下一交易日
+sample_mapped_outside_signal                   94   映射到 2026-08-07 之后（信号区间外，剔除）
+price_universe_codes                         4605   价格缓存股票池（当前在市沪深 A 股，不含北交所/已退市）
+sample_rows_in_price_universe              187043   样本中属于价格股票池的新闻数
+sample_share_in_price_universe             0.8481   样本中属于价格股票池的占比
+model_news_rows                            186963   最终进入因子矩阵的新闻数（价格池且信号区间内）
+stock_day_count                            176326   最终样本的股票-交易日观测数
+stock_day_mean                         1.0603257602395564   平均每只股票每活跃日新闻条数
+stock_day_median                              1.0   中位数
+stock_day_p95                                 2.0   95% 分位数
+stock_day_max                                   6   最大值
+active_codes_mean                      712.6100628930818   活跃股票池均值（过去 5 个交易日内有映射新闻）
+active_codes_min                               91   最小值，日期 2022-01-04
+active_codes_max                             2903   最大值，日期 2024-04-30
+daily_news_mean                        167.9811320754717   平均每个交易日映射新闻条数（价格池）
+daily_news_median                           151.0   中位数
+daily_news_max                               1143   最大值，日期 2024-04-29
+signal_days                                  1113   信号区间 2022-01-04 ~ 2026-08-07 交易日数
+price_days                                   1199   价格缓存交易日数 2022-01-04 ~ 2026-12-15
+price_missing_share                        0.0438   价格矩阵缺失值占比
+
+分年度统计：
+ year  processed_rows  processed_mapped_rows  sample_rows_dedup  model_news_rows  unique_codes_model  after_close_share  active_codes_mean
+ 2022           57821                  55349              55349            47482                4011           0.864948         818.285124
+ 2023           52561                  50840              50840            43057                4230           0.885031         772.198347
+ 2024           53110                  51335              51334            43214                4325           0.987318         755.657025
+ 2025           43148                  42303              42303            35687                4398           0.984398         617.691358
+ 2026           29744                  29442              20716            17523                4079           0.956604         522.708333
+
+同股同日新闻条数分布：
+ n_articles_per_stock_day  n_stock_days  share_stock_days  cum_share
+                        1        166620          0.944954   0.944954
+                        2          8897          0.050458   0.995412
+                        3           705          0.003998   0.999410
+                        4            88          0.000499   0.999909
+                        5            14          0.000079   0.999989
+                        6             2          0.000011   1.000000
+
+表格已保存到：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables
+[19:26:01] 阶段 audit 完成，耗时 6.7s
+
+==============================================================================
+[19:26:01] 开始阶段：factors
+==============================================================================
+样本：去重前 220544 条，去除重复 2 条，去重后 220542 条；句向量 (220542, 512)
+词典打分完成：非零净分占比 0.602，弱标签 +1=66291, -1=34073, 弃权=120178
+旧原型诊断完成：25 组正负原型余弦均值 = 0.841，最大 = 0.955（第 1 组）
+训练弱监督情绪分类器（逐年 walk-forward，逻辑回归 C=1.0）...
+  walk-forward 2023: train=23653, scored=50840, weak-label acc=0.9630, macroF1=0.9581 (1.8s)
+  walk-forward 2024: train=46025, scored=51334, weak-label acc=0.9688, macroF1=0.9653 (3.6s)
+  walk-forward 2025: train=71482, scored=42303, weak-label acc=0.9577, macroF1=0.9546 (5.4s)
+  walk-forward 2026: train=90417, scored=20716, weak-label acc=0.9534, macroF1=0.9497 (7.7s)
+固定留出检验（<=2024 训练，2025-2026 评估）：acc=0.9541, macroF1=0.9506, majority=0.6305, n=28882
+映射到交易日：价格池内且落在信号区间的新闻 186963 条（剔除区间外 80 条）
+因子面板已保存：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\factor_v2\factor_panel.npz
+  ATT_8, CLS_5, CLS_8, CLS_daily, LEGACY, LEX_5, LEX_8, LEX_daily, NAR_5, NAR_8, NAR_binary, NAR_daily, PROTO_corr_daily, PROTO_corr_ema31, PROTO_corr_ema5
+因子构造耗时 55.5s
+[19:26:58] 阶段 factors 完成，耗时 56.9s
+
+==============================================================================
+[19:26:58] 开始阶段：eval
+==============================================================================
+
+[因子比较 2023-2026 活跃池] h=1 IC 一览：
+          factor      IC    t_NW  Q5_minus_Q1_pct
+           NAR_8 +0.0195 +9.6287          +0.0952
+      NAR_binary +0.0194 +9.5555          +0.0965
+           NAR_5 +0.0147 +8.0180          +0.0497
+          LEGACY +0.0130 +5.2933          +0.1814
+       NAR_daily +0.0094 +5.5493          -0.0186
+           LEX_8 +0.0051 +1.9057          +0.0715
+     LEGACY_lag1 +0.0047 +1.9368          +0.0902
+ PROTO_corr_ema5 +0.0046 +1.7968          +0.0885
+           LEX_5 +0.0042 +1.6300          +0.0696
+PROTO_corr_ema31 +0.0039 +1.5824          +0.0855
+           CLS_8 +0.0023 +0.8568          +0.0685
+           CLS_5 +0.0015 +0.5932          +0.0720
+       LEX_daily +0.0006 +0.3448          +0.0429
+       CLS_daily -0.0007 -0.3518          +0.0368
+
+[NAR_8 主检验]
+           window  h  n_days      IC     t_NW  Q5_minus_Q1_pct
+             full  1    1113 +0.0192 +11.1120          +0.0971
+             full  5    1113 +0.0293 +10.1896          +0.3529
+             full 10    1113 +0.0335  +9.2986          +0.5267
+    dev_2022_2024  1     726 +0.0199 +10.2195          +0.1060
+    dev_2022_2024  5     726 +0.0305  +9.5975          +0.3998
+    dev_2022_2024 10     726 +0.0341  +8.4518          +0.5846
+holdout_2025_2026  1     387 +0.0179  +5.3100          +0.0804
+holdout_2025_2026  5     387 +0.0271  +4.7328          +0.2647
+holdout_2025_2026 10     387 +0.0324  +4.6050          +0.4179
+
+[稳健性 full h=1]
+                     test  n_days      IC     t_NW  Q5_minus_Q1_pct
+          baseline_active    1113 +0.0192 +11.1120          +0.0971
+        lag_1_trading_day    1112 +0.0090  +5.2346          +0.0774
+               NAR_binary    1112 +0.0191 +11.0474          +0.0958
+                decay_0.5    1113 +0.0147  +9.3742          +0.0530
+                NAR_daily    1113 +0.0096  +6.5978          -0.0037
+       all_price_universe    1113 +0.0150  +8.3173          +0.0538
+exclude_top5pct_news_days    1057 +0.0192 +10.6530          +0.0983
+      exclude_Apr_Aug_Oct     851 +0.0191  +9.4854          +0.1021
+           2023_2026_only     871 +0.0195  +9.6287          +0.0952
+
+[Fama-MacBeth 2023-2026，关键系数]
+                spec  h variable    coef     t_NW  n_days
+     S2_NAR+controls  1    NAR_8 +0.0094  +5.5963     871
+         S4_NAR+tone  1    NAR_8 +0.0224 +10.1848     871
+         S4_NAR+tone  1    CLS_5 +0.0081  +3.2685     871
+         S4_NAR+tone  1    LEX_8 +0.0018  +0.6915     871
+S5_NAR+tone+controls  1    NAR_8 +0.0096  +5.0402     871
+S5_NAR+tone+controls  1    CLS_5 -0.0015  -0.7030     871
+S5_NAR+tone+controls  1    LEX_8 +0.0022  +1.0504     871
+     S2_NAR+controls  5    NAR_8 +0.0125  +4.7579     871
+         S4_NAR+tone  5    NAR_8 +0.0332  +8.8580     871
+         S4_NAR+tone  5    CLS_5 +0.0130  +3.1626     871
+         S4_NAR+tone  5    LEX_8 +0.0018  +0.3980     871
+S5_NAR+tone+controls  5    NAR_8 +0.0140  +4.7616     871
+S5_NAR+tone+controls  5    CLS_5 -0.0005  -0.1495     871
+S5_NAR+tone+controls  5    LEX_8 +0.0035  +0.9524     871
+     S2_NAR+controls 10    NAR_8 +0.0161  +5.1053     871
+         S4_NAR+tone 10    NAR_8 +0.0397  +9.0781     871
+         S4_NAR+tone 10    CLS_5 +0.0152  +2.8935     871
+         S4_NAR+tone 10    LEX_8 -0.0000  -0.0046     871
+S5_NAR+tone+controls 10    NAR_8 +0.0180  +5.2278     871
+S5_NAR+tone+controls 10    CLS_5 +0.0017  +0.4150     871
+S5_NAR+tone+controls 10    LEX_8 +0.0014  +0.3031     871
+
+[组合回测 日频，全样本]
+              gross_spread: annRet= +24.47% vol=  9.45% sharpe=+2.59 mdd=-12.61%
+                gross_long: annRet=  +7.96% vol= 25.17% sharpe=+0.32 mdd=-36.69%
+           gross_short_leg: annRet= +16.51% vol= 25.58% sharpe=+0.65 mdd=-35.92%
+          benchmark_active: annRet=  -0.41% vol= 24.81% sharpe=-0.02 mdd=-42.78%
+     excess_long_vs_active: annRet=  +8.36% vol=  4.54% sharpe=+1.84 mdd= -4.64%
+       net_spread_cost5bps: annRet=  +9.94% vol=  9.45% sharpe=+1.05 mdd=-15.94%
+      net_spread_cost10bps: annRet=  -4.59% vol=  9.45% sharpe=-0.48 mdd=-24.29%
+         net_long_cost5bps: annRet=  -0.50% vol= 25.17% sharpe=-0.02 mdd=-46.56%
+        net_long_cost10bps: annRet=  -8.96% vol= 25.17% sharpe=-0.36 mdd=-54.89%
+            avg_spread_pct: 0.0971
+                  win_rate: 0.5714
+               avg_TO_long: 0.6713
+              avg_TO_short: 0.4817
+                    n_days: 1113.0000
+
+[组合回测 5 日分块，全样本 / 留出期]
+    full_2022_2026         gross_spread: annRet= +20.45% vol=  9.74% sharpe=+2.10 mdd= -9.31%
+    full_2022_2026 net_spread_cost10bps: annRet= +11.33% vol=  9.74% sharpe=+1.16 mdd=-10.42%
+    full_2022_2026   net_long_cost10bps: annRet=  +3.81% vol= 29.03% sharpe=+0.13 mdd=-38.07%
+    full_2022_2026 net_long_excess_cost10bps: annRet=  +1.42% vol=  4.78% sharpe=+0.30 mdd= -8.17%
+    full_2022_2026          avg_TO_long: 0.9952
+    full_2022_2026         avg_TO_short: 0.8140
+    full_2022_2026   avg_turnover_total: 1.8092
+    full_2022_2026             n_blocks: 222.0000
+ holdout_2025_2026         gross_spread: annRet= +12.70% vol= 13.39% sharpe=+0.95 mdd=-13.72%
+ holdout_2025_2026 net_spread_cost10bps: annRet=  +3.60% vol= 13.39% sharpe=+0.27 mdd=-18.12%
+ holdout_2025_2026   net_long_cost10bps: annRet= +13.27% vol= 21.00% sharpe=+0.63 mdd=-19.71%
+ holdout_2025_2026 net_long_excess_cost10bps: annRet=  +2.31% vol=  6.32% sharpe=+0.36 mdd= -6.06%
+ holdout_2025_2026          avg_TO_long: 0.9982
+ holdout_2025_2026         avg_TO_short: 0.8085
+ holdout_2025_2026   avg_turnover_total: 1.8067
+ holdout_2025_2026             n_blocks: 77.0000
+
+[安慰剂检验 留出期 h=1] days=387, obs mean IC=+0.0179, null mean=-0.00004, null sd of mean=0.00218, two-sided p=0.0010 (B=1000)
+
+评估完成，耗时 205.3s；表格保存在 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables
+[19:30:23] 阶段 eval 完成，耗时 205.4s
+
+==============================================================================
+[19:30:23] 开始阶段：event
+==============================================================================
+事件样本：186963 条（价格池、信号区间内），唯一交易日 1113 个
+
+事件研究摘要（abn_mean_pct / t_day_nw）
+         all: k0 +0.239% (day-t +15.8, n=184288) | k1 -0.060% (day-t -4.2, n=185097) | k2 -0.061% (day-t -4.7, n=185636) | k5 -0.040% (day-t -3.0, n=185828) | k10 -0.024% (day-t -1.9, n=186446)
+     lex_pos: k0 +0.849% (day-t +30.8, n=56025) | k1 +0.007% (day-t -0.5, n=56221) | k2 -0.027% (day-t -2.2, n=56309) | k5 -0.038% (day-t -1.7, n=56317) | k10 -0.036% (day-t -0.7, n=56373)
+     lex_neg: k0 -1.104% (day-t -23.7, n=26611) | k1 -0.170% (day-t -4.8, n=26667) | k2 -0.070% (day-t -1.7, n=26922) | k5 -0.031% (day-t -1.6, n=26998) | k10 +0.026% (day-t -0.2, n=27085)
+ lex_neutral: k0 +0.255% (day-t +14.5, n=101652) | k1 -0.067% (day-t -3.9, n=102209) | k2 -0.077% (day-t -5.0, n=102405) | k5 -0.044% (day-t -2.8, n=102513) | k10 -0.031% (day-t -2.1, n=102988)
+     cls_pos: k0 +0.613% (day-t +28.7, n=92711) | k1 -0.018% (day-t -1.1, n=93204) | k2 -0.039% (day-t -2.5, n=93232) | k5 -0.038% (day-t -1.5, n=93249) | k10 -0.024% (day-t -0.6, n=93441)
+     cls_neg: k0 -0.655% (day-t -15.5, n=37591) | k1 -0.144% (day-t -4.6, n=37646) | k2 -0.117% (day-t -4.3, n=38041) | k5 -0.047% (day-t -2.6, n=38201) | k10 +0.004% (day-t -1.1, n=38357)
+ cls_neutral: k0 +0.202% (day-t +4.3, n=7200) | k1 -0.017% (day-t +0.2, n=7230) | k2 -0.079% (day-t -1.9, n=7241) | k5 -0.061% (day-t -1.5, n=7259) | k10 -0.007% (day-t -0.4, n=7294)
+
+事件研究表已保存：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\tables\event_study.csv
+[19:30:25] 阶段 event 完成，耗时 1.7s
+
+==============================================================================
+[19:30:25] 开始阶段：figures
+==============================================================================
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig01_data_overview.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig02_prototype_diagnostics.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig03_legacy_vs_corrected.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig04_factor_comparison.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig05_nar_quintiles.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig06_cumulative_spreads.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig07_decay_sensitivity.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig08_event_study.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig09_nar_yearly.png
+已保存 E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures\fig10_robustness.png
+全部图表已生成：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\figures
+[19:30:31] 阶段 figures 完成，耗时 6.0s
+
+########## run_all 全部完成，总耗时 276.6s；日志：E:\Course Materials\数据挖掘\Datamining_groupwork-main\Datamining_groupwork-main\data\results\run_log.txt ##########

@@ -1,0 +1,12 @@
+# 正式流程（run_all.py / data_audit / factor_model / evaluation / event_study / make_figures）所需核心依赖
+# 已在 Python 3.10.22 下用下列版本完整复跑验证
+numpy>=1.26.4
+pandas>=2.2.2
+scipy>=1.13.0
+scikit-learn>=1.4.2
+matplotlib>=3.10.9
+
+# 以下为可选的“数据更新/缓存重建”依赖，正式流程在已有缓存时不需要安装：
+# sentence-transformers  # 仅 embed_news.py 重新计算 BGE 句向量时需要（另需 torch，CPU 或 GPU 版均可）
+# levistock              # 仅 get_news.py 重新抓取财联社电报时需要；无 API key 时使用内置公开接口
+# 若使用 GPU 编码，可按 PyTorch 官方说明安装与 CUDA 匹配的 torch。

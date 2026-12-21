@@ -1,0 +1,65 @@
+# ============================================================
+# 只提交“新方法”复现与交付所需的文件（白名单模式）
+# 默认忽略全部，再逐项放行；未列入白名单的旧文件不会进入仓库。
+#
+# 新流程不会读取以下文件，因此不提交（本地仍保留）：
+#   - archive/original_v1/            旧版源码归档（仅文档提及）
+#   - data/backtest/                  旧回测图与 factor_data.csv（旧 LFS 指针）
+#   - data/cache/dict_embeddings.npy  旧原型向量缓存（新流程用 dict_proto_embeddings.npy）
+#   - data/cache/prices_000300_qfq.csv 旧版沪深 300 价格缓存（新流程未使用）
+#
+# 注意：data/factor/ 虽然也是旧版产物，但 src/factor_model.py 的
+# _load_legacy_factor() 会读取它作为 LEGACY 对照因子，故必须保留。
+# ============================================================
+/*
+
+# 项目说明、依赖与 Git 配置
+!/README.md
+!/requirements.txt
+!/.gitattributes
+!/.gitignore
+
+# 文档与报告
+!/docs/
+!/report/
+
+# 新方法源码
+!/src/
+
+# 数据：新流程运行、复核与结果交付所需
+!/data/
+/data/*
+# 5 个年度原始新闻 CSV + 股票代码.csv（audit 与可选重建读取）
+!/data/rawdata/
+# 1,624 个日频处理后 CSV（去重、词典、原型、因子构造读取）
+!/data/processed_data/
+# 旧版 1,681 个日频因子 CSV（LEGACY 对照读取）
+!/data/factor/
+# 新因子面板 factor_panel.npz、新闻得分、元数据
+!/data/factor_v2/
+# 23 张结果表、10 张图与运行日志
+!/data/results/
+!/data/cache/
+/data/cache/*
+# BGE 句向量（LFS）
+!/data/cache/news_embeddings.npy
+# 旧原型字典向量（诊断）
+!/data/cache/dict_proto_embeddings.npy
+# 新流程使用的价格缓存
+!/data/cache/prices_all_a_qfq.csv
+
+# 本地环境、IDE 与临时文件（位于白名单目录内也不提交）
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+.venv-backtest/
+venv/
+env/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+~$*
+.qoder-office-docx-locks/
