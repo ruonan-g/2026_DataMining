@@ -1,5 +1,17 @@
 {
-  "elapsed_sec": 205.3,
+  "elapsed_sec": 199.7,
   "n_signal_days": 1113,
-  "active_mean": 712.6100628930818
+  "active_mean": 712.6972147349505,
+  "cost_model": {
+    "commission_bps": 3.0,
+    "slippage_bps": 8.0,
+    "stamp_duty_bps_before": 10.0,
+    "stamp_duty_bps_after": 5.0,
+    "stamp_duty_switch_date": "2023-08-28",
+    "buy_cost_bps": 11.0,
+    "sell_cost_bps_before": 21.0,
+    "sell_cost_bps_after": 16.0,
+    "short_borrow_fee_included": false,
+    "turnover_method": "buy/sell turnover separated per rebalance; short opening is sell side"
+  }
 }

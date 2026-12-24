@@ -65,14 +65,13 @@ def run_audit() -> dict:
     news = pre.loc[~dup_mask].copy().reset_index(drop=True)
     news["year"] = news["dt"].dt.year
 
-    # 时点映射（使用完整价格日历，便于识别映射到信号区间之外的记录）
+    # 时点映射（统一 T+1；使用完整价格日历，便于识别映射到信号区间之外的记录）
     td = pd.to_datetime(map_trade_date(news["dt"], prices.index))
     news["trade_date"] = td
     in_price = news["related_code"].isin(code_set)
     in_calendar = td.notna() & td.isin(calendar)
     modelling = in_price & in_calendar
 
-    same_day = td.notna() & (td == news["dt"].dt.normalize())
     after_close_sample = float((news["dt"].dt.time >= pd.Timestamp("2000-01-01 15:00").time()).mean())
 
     news_model = news.loc[modelling].copy()
@@ -142,8 +141,7 @@ def run_audit() -> dict:
         ("sample_rows_after_dedup", int(len(news)), "去重后的建模样本"),
         ("sample_unique_codes", int(news["related_code"].nunique()), "去重样本涉及股票代码数"),
         ("sample_after_close_share", after_close_sample, "样本中 15:00 及以后发布占比"),
-        ("sample_mapped_same_day", int(same_day.sum()), "交易日 15:00 前发布，可计入当日因子"),
-        ("sample_mapped_next_day", int((~same_day).sum()), "15:00 后或非交易日发布，计入下一交易日"),
+        ("sample_mapped_next_day", int(td.notna().sum()), "统一 T+1：全部计入严格晚于发布自然日的下一个交易日"),
         ("sample_mapped_outside_signal", int((~in_calendar).sum()), "映射到 2026-08-07 之后（信号区间外，剔除）"),
         ("price_universe_codes", len(codes), "价格缓存股票池（当前在市沪深 A 股，不含北交所/已退市）"),
         ("sample_rows_in_price_universe", int(in_price.sum()), "样本中属于价格股票池的新闻数"),

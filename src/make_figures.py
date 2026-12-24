@@ -15,11 +15,12 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.patches import Patch
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import FACTOR_V2_DIR, FIGURE_FONT, FIGURES_DIR, HOLDOUT_START, TABLES_DIR
+from config import FIGURE_FONT, FIGURES_DIR, HOLDOUT_START, TABLES_DIR
 
 
 plt.rcParams.update(
@@ -45,6 +46,22 @@ COLORS = {
     "gray": "#8a8f98",
 }
 
+CORE_ORDER = [
+    "NAR_8", "NAR_binary", "NAR_5", "NAR_daily",
+    "LEX_8", "LEX_5", "LEX_daily",
+    "CLS_8", "CLS_5", "CLS_daily",
+]
+GROUP_COLORS = {
+    "attention": COLORS["blue"],
+    "sentiment_lexicon": COLORS["orange"],
+    "sentiment_cls": COLORS["green"],
+}
+GROUP_NAMES = {
+    "attention": "关注度因子",
+    "sentiment_lexicon": "词典情绪因子",
+    "sentiment_cls": "弱监督情绪因子",
+}
+
 
 def _save(fig, name: str):
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
@@ -59,7 +76,8 @@ def fig01_data_overview():
     fig, axes = plt.subplots(2, 1, figsize=(11, 6.2), sharex=True)
     ax = axes[0]
     ax.plot(df["date"], df["n_news_model"], color=COLORS["blue"], lw=0.8, alpha=0.55, label="每日映射新闻数")
-    ax.plot(df["date"], df["n_news_model"].rolling(20, min_periods=5).mean(), color=COLORS["orange"], lw=1.6, label="20 日移动平均")
+    ax.plot(df["date"], df["n_news_model"].rolling(20, min_periods=5).mean(), color=COLORS["orange"], lw=1.6,
+            label="20 日移动平均")
     spike_idx = int(df["n_news_model"].idxmax())
     spike = df.loc[spike_idx]
     ax.annotate(f"峰值 {spike.date.date()}: {int(spike.n_news_model)} 条", xy=(spike.date, spike.n_news_model),
@@ -69,10 +87,12 @@ def fig01_data_overview():
     ax.set_title("图 1  数据概览：映射到价格池的每日新闻数与活跃股票数（2022-01-04 ~ 2026-08-07）")
     ax.legend(loc="upper left", ncol=2, frameon=False, fontsize=9)
     ax.axvspan(pd.Timestamp(HOLDOUT_START), df["date"].max(), color=COLORS["gray"], alpha=0.08)
-    ax.text(pd.Timestamp(HOLDOUT_START) + pd.Timedelta(days=20), ax.get_ylim()[1] * 0.80, "留出期", color=COLORS["gray"], fontsize=9)
+    ax.text(pd.Timestamp(HOLDOUT_START) + pd.Timedelta(days=20), ax.get_ylim()[1] * 0.80, "复核窗口", color=COLORS["gray"],
+            fontsize=9)
 
     ax2 = axes[1]
-    ax2.plot(df["date"], df["n_active_codes"], color=COLORS["green"], lw=1.2, label="活跃股票数（过去 5 个交易日内有映射新闻）")
+    ax2.plot(df["date"], df["n_active_codes"], color=COLORS["green"], lw=1.2,
+             label="活跃股票数（过去 5 个交易日内有映射新闻）")
     ax2.fill_between(df["date"], 0, df["n_active_codes"], color=COLORS["green"], alpha=0.12)
     ax2.axvspan(pd.Timestamp(HOLDOUT_START), df["date"].max(), color=COLORS["gray"], alpha=0.08)
     ax2.set_ylabel("股票数")
@@ -84,114 +104,156 @@ def fig01_data_overview():
     _save(fig, "fig01_data_overview.png")
 
 
-def fig02_prototype_diagnostics():
-    pairs = pd.read_csv(TABLES_DIR / "prototype_pair_cosines.csv")
-    news = pd.read_pickle(FACTOR_V2_DIR / "news_scores.pkl")
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4))
+def fig02_factor_ic_comparison():
+    df = pd.read_csv(TABLES_DIR / "factor_scorecard_2023_2026.csv")
+    core = df[df["role"] == "core"].copy()
+    core["__ord"] = core["factor"].map({f: i for i, f in enumerate(CORE_ORDER)})
+    core = core.sort_values("__ord")
+    y = np.arange(len(core))[::-1]
+    colors = [GROUP_COLORS.get(g, COLORS["gray"]) for g in core["group"]]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.8, 5.6), sharey=True)
+    specs = [
+        (axes[0], "IC_h1", "IC_h5", "（a）RankIC 均值（1 日 / 5 日）", "RankIC", 3),
+        (axes[1], "ICIR_h1", "ICIR_h5", "（b）ICIR（1 日 / 5 日，未年化）", "ICIR = mean(IC) / std(IC)", 3),
+    ]
+    for ax, c1, c5, title, xlabel, nd in specs:
+        b1 = ax.barh(y + 0.18, core[c1], height=0.34, color=colors, alpha=0.92, edgecolor="none")
+        b5 = ax.barh(y - 0.18, core[c5], height=0.34, color=colors, alpha=0.42, hatch="///", edgecolor="white")
+        for yi, v, v5 in zip(y, core[c1], core[c5]):
+            ax.text(v + (0.0004 if v >= 0 else -0.0004), yi + 0.18, f"{v:+.3f}", va="center",
+                    ha="left" if v >= 0 else "right", fontsize=7.8)
+            ax.text(v5 + (0.0004 if v5 >= 0 else -0.0004), yi - 0.18, f"{v5:+.3f}", va="center",
+                    ha="left" if v5 >= 0 else "right", fontsize=7.2, color="#555555")
+        ax.axvline(0, color="black", lw=0.8)
+        ax.set_title(title)
+        ax.set_xlabel(xlabel)
+        lo = min(core[c1].min(), core[c5].min(), 0.0)
+        hi = max(core[c1].max(), core[c5].max(), 0.0)
+        pad = (hi - lo) * 0.18 if hi > lo else 0.01
+        ax.set_xlim(lo - pad, hi + pad)
+    t_labels = [f"{lab}  (NW t={t:+.1f})" for lab, t in zip(core["label"], core["t_NW_h1"])]
+    axes[0].set_yticks(y)
+    axes[0].set_yticklabels(t_labels, fontsize=8.6)
+    handles = [Patch(facecolor=GROUP_COLORS[g], label=GROUP_NAMES[g]) for g in ["attention", "sentiment_lexicon", "sentiment_cls"]]
+    handles += [Patch(facecolor="#9aa0a6", alpha=0.92, label="1 日前向收益"), Patch(facecolor="#9aa0a6", alpha=0.42, hatch="///", label="5 日前向收益")]
+    axes[1].legend(handles=handles, loc="lower right", frameon=True, facecolor="white", edgecolor="none", fontsize=8.2)
+    fig.suptitle("图 2  情绪因子与关注度因子的横截面预测力比较（活跃池，2023-01-01 ~ 2026-08-07，871 个交易日）",
+                 y=1.02, fontsize=12)
+    fig.tight_layout()
+    _save(fig, "fig02_factor_ic_comparison.png")
+
+
+def fig03_factor_portfolio_scorecard():
+    df = pd.read_csv(TABLES_DIR / "factor_scorecard_2023_2026.csv")
+    core = df[df["role"] == "core"].copy()
+    core["__ord"] = core["factor"].map({f: i for i, f in enumerate(CORE_ORDER)})
+    core = core.sort_values("__ord")
+    y = np.arange(len(core))[::-1]
+    colors = [GROUP_COLORS.get(g, COLORS["gray"]) for g in core["group"]]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.8, 5.6), sharey=True)
+    specs = [
+        (axes[0], "daily_net_excess_long", "block5_net_excess_long",
+         "（a）净年化超额收益率（多头相对活跃池，%）", "年化超额收益率（%）", 100.0, 2),
+        (axes[1], "daily_net_sharpe_long_excess", "block5_net_sharpe_long_excess",
+         "（b）净 Sharpe（多头超额）", "Sharpe（年化，无风险利率按 0）", 1.0, 2),
+    ]
+    for ax, cd, cb, title, xlabel, scale, nd in specs:
+        vd = core[cd].to_numpy() * scale
+        vb = core[cb].to_numpy() * scale
+        ax.barh(y + 0.18, vd, height=0.34, color=colors, alpha=0.38, edgecolor="none")
+        ax.barh(y - 0.18, vb, height=0.34, color=colors, alpha=0.92, edgecolor="none")
+        for yi, a, b in zip(y, vd, vb):
+            ax.text(a + (0.25 if a >= 0 else -0.25), yi + 0.18, f"{a:+.1f}", va="center",
+                    ha="left" if a >= 0 else "right", fontsize=7.4, color="#555555")
+            ax.text(b + (0.25 if b >= 0 else -0.25), yi - 0.18, f"{b:+.1f}", va="center",
+                    ha="left" if b >= 0 else "right", fontsize=7.8)
+        ax.axvline(0, color="black", lw=0.8)
+        ax.set_title(title)
+        ax.set_xlabel(xlabel)
+        lo = min(vd.min(), vb.min(), 0.0)
+        hi = max(vd.max(), vb.max(), 0.0)
+        pad = max((hi - lo) * 0.18, 0.5)
+        ax.set_xlim(lo - pad, hi + pad)
+    axes[0].set_yticks(y)
+    axes[0].set_yticklabels(core["label"], fontsize=8.6)
+    handles = [Patch(facecolor=GROUP_COLORS[g], label=GROUP_NAMES[g]) for g in ["attention", "sentiment_lexicon", "sentiment_cls"]]
+    handles += [Patch(facecolor="#9aa0a6", alpha=0.38, label="日频调仓（净）"), Patch(facecolor="#9aa0a6", alpha=0.92, label="5 日分块调仓（净）")]
+    axes[1].legend(handles=handles, loc="lower left", frameon=True, facecolor="white", edgecolor="none", fontsize=8.2)
+    fig.suptitle("图 3  统一费率下各核心因子的组合表现：净年化超额收益率与净 Sharpe（2023-2026）", y=1.02, fontsize=12)
+    fig.tight_layout()
+    _save(fig, "fig03_factor_portfolio_scorecard.png")
+
+
+def fig04_fama_macbeth():
+    df = pd.read_csv(TABLES_DIR / "fama_macbeth.csv")
+    sub = df[df["h"] == 1].copy()
+
+    def get(spec, var):
+        r = sub[(sub["spec"] == spec) & (sub["variable"] == var)]
+        if r.empty:
+            return None
+        row = r.iloc[0]
+        coef, t = float(row["coef"]), float(row["t_NW"])
+        se = abs(coef / t) if abs(t) > 1e-12 else np.nan
+        return coef, 1.96 * se, t
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.8, 4.9))
     ax = axes[0]
-    ax.bar(pairs["pair_index"], pairs["pos_neg_cosine"], color=COLORS["blue"], alpha=0.8, width=0.75)
-    ax.axhline(pairs["pos_neg_cosine"].mean(), color=COLORS["orange"], ls="--", lw=1.4,
-               label=f"均值 {pairs['pos_neg_cosine'].mean():.3f}")
-    ax.axhline(0.8, color=COLORS["gray"], ls=":", lw=1.0, label="0.8 参考线")
-    imax = int(pairs["pos_neg_cosine"].idxmax())
-    ax.annotate(
-        f"第 {int(pairs.loc[imax, 'pair_index'])} 组（业绩）\n{pairs.loc[imax, 'pos_neg_cosine']:.3f}",
-        xy=(pairs.loc[imax, "pair_index"], pairs.loc[imax, "pos_neg_cosine"]),
-        xytext=(pairs.loc[imax, "pair_index"] + 4.5, pairs.loc[imax, "pos_neg_cosine"] - 0.01),
-        arrowprops=dict(arrowstyle="->", color=COLORS["gray"], lw=0.8), fontsize=8.5,
-    )
-    ax.set_xlabel("原型组编号（1~25）")
-    ax.set_ylabel("正/负原型质心余弦相似度")
-    ax.set_title("（a）25 组正负原型质心余弦相似度")
-    ax.set_ylim(0.5, 1.0)
-    ax.set_xticks([1, 5, 10, 15, 20, 25])
-    ax.legend(frameon=True, facecolor="white", edgecolor="none", framealpha=0.85, fontsize=8.5, loc="lower left")
+    specs = [
+        ("S2_NAR+controls", "NAR+价格控制"),
+        ("S4_NAR+tone", "NAR+情绪（无价格控制）"),
+        ("S5_NAR+tone+controls", "NAR+情绪+价格控制"),
+        ("S6_NAR+CLS+controls", "NAR+CLS+价格控制"),
+        ("S7_NAR+LEX+controls", "NAR+LEX+价格控制"),
+    ]
+    y = np.arange(len(specs))[::-1]
+    for yi, (spec, lab) in zip(y, specs):
+        res = get(spec, "NAR_8")
+        if res is None:
+            continue
+        coef, ci, t = res
+        ax.errorbar(coef, yi, xerr=ci, fmt="o", color=COLORS["blue"], ecolor=COLORS["blue"], capsize=3, ms=5)
+        ax.text(coef + ci + 0.001, yi, f"{coef:+.4f} (t={t:+.1f})", va="center", fontsize=8)
+    ax.axvline(0, color="black", lw=0.8)
+    ax.set_yticks(y)
+    ax.set_yticklabels([lab for _, lab in specs], fontsize=8.8)
+    ax.set_xlabel("横截面回归系数（95% 置信区间，NW t）")
+    ax.set_title("（a）NAR_8 在不同规格中的系数")
+    ax.set_xlim(-0.004, 0.058)
 
     ax2 = axes[1]
-    bins = np.linspace(-0.6, 0.7, 65)
-    series = [
-        ("weak_pos", "词典弱标签：正面", COLORS["red"]),
-        ("weak_neg", "词典弱标签：负面", COLORS["blue"]),
+    specs2 = [
+        ("S3_tone_only", "S3 仅情绪"),
+        ("S4_NAR+tone", "S4 NAR+情绪"),
+        ("S5_NAR+tone+controls", "S5 NAR+情绪+价格"),
+        ("S6_NAR+CLS+controls", "S6 NAR+CLS+价格"),
+        ("S7_NAR+LEX+controls", "S7 NAR+LEX+价格"),
     ]
-    for key, lab, col in series:
-        vals = news.loc[news["weak_label"] == (1 if key == "weak_pos" else -1), "proto"].to_numpy()
-        ax2.hist(vals, bins=bins, density=True, alpha=0.45, color=col, label=f"{lab}（n={len(vals)}）")
-    ax2.axvline(0, color="black", lw=0.9, ls="--")
-    pos_share = float((news["proto"] > 0).mean())
-    ax2.set_title(f"（b）旧原型得分分布：整体为正占比 {pos_share:.1%}")
-    ax2.set_xlabel("旧原型情绪得分（方向轴投影）")
-    ax2.set_ylabel("密度")
-    ax2.legend(frameon=False, fontsize=8.5, loc="upper left")
-    fig.suptitle("图 2  旧版 25 组主题原型诊断：正负原型高度相似，得分分布明显右偏", fontsize=12)
+    y2 = np.arange(len(specs2))[::-1]
+    for var, col, marker, offset in [("CLS_5", COLORS["orange"], "o", 0.12), ("LEX_8", COLORS["green"], "s", -0.12)]:
+        for yi, (spec, lab) in zip(y2, specs2):
+            res = get(spec, var)
+            if res is None:
+                continue
+            coef, ci, t = res
+            ax2.errorbar(coef, yi + offset, xerr=ci, fmt=marker, color=col, ecolor=col, capsize=3, ms=5,
+                         label=var if (spec == "S3_tone_only") else None)
+            if spec in ("S4_NAR+tone", "S5_NAR+tone+controls"):
+                ax2.text(coef + (ci if coef >= 0 else -ci) + (0.001 if coef >= 0 else -0.001), yi + offset,
+                         f"{coef:+.4f} (t={t:+.1f})", va="center", ha="left" if coef >= 0 else "right", fontsize=7.6)
+    ax2.axvline(0, color="black", lw=0.8)
+    ax2.set_yticks(y2)
+    ax2.set_yticklabels([lab for _, lab in specs2], fontsize=8.8)
+    ax2.set_xlabel("横截面回归系数（95% 置信区间）")
+    ax2.set_title("（b）情绪因子与 NAR 同列时的系数")
+    ax2.legend(frameon=False, fontsize=8.8, loc="lower right")
+    ax2.set_xlim(-0.014, 0.024)
+    fig.suptitle("图 4  Fama–MacBeth 横截面回归（2023-2026，871 日，h=1）：控制价格特征与相互竞争后，仅 NAR 保持显著",
+                 y=1.02, fontsize=11.5)
     fig.tight_layout()
-    _save(fig, "fig02_prototype_diagnostics.png")
-
-
-def fig03_legacy_vs_corrected():
-    df = pd.read_csv(TABLES_DIR / "legacy_timing_audit.csv")
-    names = ["LEGACY_as_is", "LEGACY_lag1", "PROTO_corr_ema31", "NAR_8"]
-    labels = ["旧因子\n原样（含时点泄漏）", "旧因子\n滞后 1 日", "旧原型\n修正时点", "叙事关注度反转\nNAR"]
-    sub = df[(df.universe == "active") & (df.factor.isin(names))]
-    fig, ax = plt.subplots(figsize=(9.6, 4.6))
-    x = np.arange(len(names))
-    w = 0.26
-    for i, h in enumerate([1, 5, 10]):
-        vals = [float(sub[(sub.factor == n) & (sub.h == h)]["IC"].iloc[0]) for n in names]
-        bars = ax.bar(x + (i - 1) * w, vals, width=w, color=[COLORS["blue"], COLORS["orange"], COLORS["green"]][i],
-                      alpha=0.88, label=f"{h} 日")
-        for b, v in zip(bars, vals):
-            ax.text(b.get_x() + b.get_width() / 2, v + (0.0008 if v >= 0 else -0.0020), f"{v:+.4f}",
-                    ha="center", va="bottom" if v >= 0 else "top", fontsize=7.5)
-    ax.axhline(0, color="black", lw=0.8)
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels)
-    ax.set_ylabel("RankIC 均值")
-    ax.set_title("图 3  时点修正前后因子 RankIC 对比（活跃股票池，2022-01-04 ~ 2026-08-07）")
-    ax.legend(title="预测期", frameon=False, ncol=3, loc="upper left")
-    ax.set_ylim(-0.004, 0.040)
-    fig.tight_layout()
-    _save(fig, "fig03_legacy_vs_corrected.png")
-
-
-def fig04_factor_comparison():
-    df = pd.read_csv(TABLES_DIR / "factor_comparison_2023_2026.csv")
-    order = ["NAR_8", "NAR_binary", "NAR_5", "NAR_daily", "LEGACY", "LEGACY_lag1",
-             "PROTO_corr_ema31", "PROTO_corr_ema5", "LEX_8", "LEX_5", "LEX_daily",
-             "CLS_8", "CLS_5", "CLS_daily"]
-    label_map = {
-        "NAR_8": "NAR（δ=0.8）", "NAR_binary": "NAR（二值）", "NAR_5": "NAR（δ=0.5）",
-        "NAR_daily": "NAR（当日）", "LEGACY": "旧因子（原样，泄漏）", "LEGACY_lag1": "旧因子（滞后1日）",
-        "PROTO_corr_ema31": "旧原型（修正时点）", "PROTO_corr_ema5": "旧原型（δ=0.5，修正）",
-        "LEX_8": "词典情绪（δ=0.8）", "LEX_5": "词典情绪（δ=0.5）", "LEX_daily": "词典情绪（当日）",
-        "CLS_8": "弱监督情绪（δ=0.8）", "CLS_5": "弱监督情绪（δ=0.5）", "CLS_daily": "弱监督情绪（当日）",
-    }
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.6), sharey=True)
-    for ax, h in zip(axes, [1, 5]):
-        sub = df[df.h == h].set_index("factor").reindex(order).reset_index()
-        sub["label"] = sub["factor"].map(label_map)
-        y = np.arange(len(sub))[::-1]
-        colors = []
-        for f in sub["factor"]:
-            if f.startswith("NAR"):
-                colors.append(COLORS["blue"])
-            elif f in ("LEGACY", "LEGACY_lag1", "PROTO_corr_ema31", "PROTO_corr_ema5"):
-                colors.append(COLORS["gray"])
-            else:
-                colors.append(COLORS["orange"])
-        ax.barh(y, sub["IC"], color=colors, alpha=0.88)
-        for yi, v, t in zip(y, sub["IC"], sub["t_NW"]):
-            ax.text(v + (0.0005 if v >= 0 else -0.0005), yi, f"{v:+.4f} (t={t:+.1f})",
-                    va="center", ha="left" if v >= 0 else "right", fontsize=7.6)
-        ax.axvline(0, color="black", lw=0.8)
-        ax.set_yticks(y)
-        ax.set_yticklabels(sub["label"], fontsize=8.5)
-        ax.set_title(f"（{'a' if h == 1 else 'b'}）{h} 日前向收益 RankIC")
-        ax.set_xlabel("RankIC 均值")
-        ax.set_xlim(-0.010, 0.046)
-    axes[0].set_ylabel("因子")
-    fig.suptitle("图 4  不同情绪/关注度因子的 RankIC 对比（活跃池，2023-01-01 ~ 2026-08-07）", y=1.01, fontsize=12)
-    fig.tight_layout()
-    _save(fig, "fig04_factor_comparison.png")
+    _save(fig, "fig04_fama_macbeth.png")
 
 
 def fig05_nar_quintiles():
@@ -216,7 +278,7 @@ def fig05_nar_quintiles():
     ax.set_xticklabels([f"{int(h)} 日前向收益" for h in hs["h"]])
     ax.set_ylabel("组合平均收益（%）")
     ax.set_ylim(-0.22, 0.71)
-    ax.set_title("图 5  NAR 五分组平均收益（全样本 2022-01 ~ 2026-08，Q5 为低关注度组）")
+    ax.set_title("图 5  NAR_8 五分组平均收益（全样本 2022-01 ~ 2026-08，Q5 为低关注度组）")
     ax.legend(title="NAR 分组（低→高）", ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.16), loc="upper center", fontsize=8.5)
     fig.tight_layout()
     _save(fig, "fig05_nar_quintiles.png")
@@ -225,30 +287,36 @@ def fig05_nar_quintiles():
 def fig06_cumulative_spreads():
     daily = pd.read_csv(TABLES_DIR / "portfolio_daily_timeseries.csv", parse_dates=["date"])
     blocks = pd.read_csv(TABLES_DIR / "portfolio_blocks_timeseries.csv", parse_dates=["date"])
-    fig, axes = plt.subplots(2, 1, figsize=(10.8, 6.4), sharex=True)
-    for ax, df, date_col, cols, title, xlabel in [
-        (axes[0], daily, "date", [("spread", "毛收益（0 bps）", COLORS["blue"]),
-                                   ("spread_net10bps", "净收益（单边 10 bps）", COLORS["red"])],
-         "（a）日频再平衡多空组合累计净值（Q5−Q1）", "日期"),
-        (axes[1], blocks, "date", [("spread", "毛收益（0 bps）", COLORS["blue"]),
-                                    ("spread_net10bps", "净收益（单边 10 bps）", COLORS["red"])],
-         "（b）5 日分块再平衡多空组合累计净值（Q5−Q1）", "日期"),
-    ]:
-        for col, lab, c in cols:
-            nav = (1 + df[col]).cumprod()
-            ax.plot(df[date_col], nav, lw=1.6, color=c, label=lab)
-            ax.annotate(f"{nav.iloc[-1]:.2f}", xy=(df[date_col].iloc[-1], nav.iloc[-1]),
-                        xytext=(4, 0), textcoords="offset points", va="center", fontsize=8, color=c)
-        ax.axvspan(pd.Timestamp(HOLDOUT_START), df[date_col].max(), color=COLORS["gray"], alpha=0.08)
+    daily = daily[(daily["factor"] == "NAR_8") & (daily["window"] == "full_2022_2026")].sort_values("date")
+    blocks = blocks[(blocks["factor"] == "NAR_8") & (blocks["window"] == "full_2022_2026")].sort_values("date")
+
+    fig, axes = plt.subplots(2, 2, figsize=(12.6, 7.8), sharex="col")
+    panels = [
+        (axes[0, 0], daily, "spread", "spread_net", "（a）日频：多空价差（Q5−Q1）"),
+        (axes[0, 1], daily, "long_excess", "long_excess_net", "（b）日频：多头相对活跃池超额"),
+        (axes[1, 0], blocks, "spread", "spread_net", "（c）5 日分块：多空价差（Q5−Q1）"),
+        (axes[1, 1], blocks, "long_excess", "long_excess_net", "（d）5 日分块：多头相对活跃池超额"),
+    ]
+    for ax, df, gcol, ncol, title in panels:
+        nav_g = (1.0 + df[gcol]).cumprod()
+        nav_n = (1.0 + df[ncol]).cumprod()
+        ax.plot(df["date"], nav_g, lw=1.6, color=COLORS["blue"], label="毛收益")
+        ax.plot(df["date"], nav_n, lw=1.6, color=COLORS["red"], label="净收益（统一费率）")
+        ax.annotate(f"{nav_g.iloc[-1]:.2f}", xy=(df["date"].iloc[-1], nav_g.iloc[-1]), xytext=(4, 0),
+                    textcoords="offset points", va="center", fontsize=8, color=COLORS["blue"])
+        ax.annotate(f"{nav_n.iloc[-1]:.2f}", xy=(df["date"].iloc[-1], nav_n.iloc[-1]), xytext=(4, 0),
+                    textcoords="offset points", va="center", fontsize=8, color=COLORS["red"])
+        ax.axvspan(pd.Timestamp(HOLDOUT_START), df["date"].max(), color=COLORS["gray"], alpha=0.08)
         ax.axhline(1.0, color="black", lw=0.6, ls=":")
         ax.set_title(title, loc="left", fontsize=10.5)
         ax.set_ylabel("累计净值")
-        ax.legend(frameon=False, fontsize=8.5, loc="upper left")
-        ax.text(pd.Timestamp(HOLDOUT_START) + pd.Timedelta(days=15), ax.get_ylim()[1] * 0.92, "留出期", color=COLORS["gray"], fontsize=8.5)
-        ax.set_xlabel(xlabel)
+        ax.legend(frameon=False, fontsize=8.4, loc="upper left")
         ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 7]))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
-    fig.suptitle("图 6  NAR 多空组合累计净值与交易成本敏感性（活跃池，全样本）", fontsize=11.5)
+        if ax in (axes[1, 0], axes[1, 1]):
+            ax.set_xlabel("日期")
+    fig.suptitle("图 6  NAR_8 多空与多头超额累计净值：统一费率下净收益转负（活跃池，全样本）",
+                 y=1.01, fontsize=11.5)
     fig.tight_layout()
     _save(fig, "fig06_cumulative_spreads.png")
 
@@ -257,7 +325,7 @@ def fig07_decay_sensitivity():
     df = pd.read_csv(TABLES_DIR / "decay_sensitivity.csv")
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.9), sharey=True)
     colors = {"full": COLORS["blue"], "dev_2022_2024": COLORS["orange"], "holdout_2025_2026": COLORS["green"]}
-    labels = {"full": "全样本", "dev_2022_2024": "开发期 2022-2024", "holdout_2025_2026": "留出期 2025-2026"}
+    labels = {"full": "全样本", "dev_2022_2024": "开发期 2022-2024", "holdout_2025_2026": "复核期 2025-2026"}
     for ax, h in zip(axes, [1, 5, 10]):
         for win in ["full", "dev_2022_2024", "holdout_2025_2026"]:
             sub = df[(df.window == win) & (df.h == h)].sort_values("decay")
@@ -314,7 +382,7 @@ def fig09_nar_yearly():
     ax.set_xticklabels(["2022", "2023", "2024", "2025", "2026\n(截至 8/7)"])
     ax.set_ylabel("RankIC 均值")
     ax.set_ylim(0, 0.058)
-    ax.set_title("图 9  NAR 分年度 RankIC（2026 年样本仅 144 个交易日，IC 明显走弱）")
+    ax.set_title("图 9  NAR_8 分年度 RankIC（2026 年样本仅 144 个交易日，IC 明显走弱）")
     ax.legend(title="预测期", frameon=False, ncol=3, loc="upper left")
     fig.tight_layout()
     _save(fig, "fig09_nar_yearly.png")
@@ -347,7 +415,7 @@ def fig10_robustness():
     ax.set_yticklabels(sub["label"])
     ax.set_xlabel("1 日前向收益 RankIC 均值")
     ax.set_xlim(-0.002, 0.030)
-    ax.set_title("图 10  NAR 稳健性：1 日前向收益 RankIC（全样本）")
+    ax.set_title("图 10  NAR_8 稳健性：1 日前向收益 RankIC（全样本）")
     fig.tight_layout()
     _save(fig, "fig10_robustness.png")
 
@@ -355,9 +423,9 @@ def fig10_robustness():
 def main():
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     fig01_data_overview()
-    fig02_prototype_diagnostics()
-    fig03_legacy_vs_corrected()
-    fig04_factor_comparison()
+    fig02_factor_ic_comparison()
+    fig03_factor_portfolio_scorecard()
+    fig04_fama_macbeth()
     fig05_nar_quintiles()
     fig06_cumulative_spreads()
     fig07_decay_sensitivity()

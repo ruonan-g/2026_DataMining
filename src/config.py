@@ -5,11 +5,11 @@
 - 信号区间：2022-01-04 ~ 2026-08-07（A 股交易日）；
 - 前向收益使用完整价格缓存（截至 2026-12-15），因此信号区间尾部也有完整 1/5/10 日前向收益；
 - 2022-01-04 ~ 2024-12-31 为开发期（dev），2025-01-01 ~ 2026-08-07 为留出期（holdout；代码/表格沿用该标签，但 δ=0.8 的选择参考过该窗口表现，实际按复核/稳健性窗口而非未触碰独立确认集解读）。
-- 5 日分块多头与多头超额成本只按多头换手 turnover_long 扣除；多空价差按 turnover_total=to_long+to_short 扣除。
+- 5 日分块多头与多头超额成本按买入、卖出换手分别乘以对应费率后扣除；多空价差同时扣除多头与空头两腿成本。
+- 统一费率（不含融券费）：佣金双边各 3bps，冲击滑点双边各 8bps，印花税仅卖出单边征收（2023-08-28 前 10bps、当日起 5bps）。据此买入单边 11bps；卖出单边 2023-08-28 前 21bps、当日起 16bps；完整一买一卖合计 32bps / 27bps。
 """
 from __future__ import annotations
 
-from datetime import time as dtime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -38,9 +38,6 @@ SIGNAL_END = "2026-08-07"
 DEV_END = "2024-12-31"
 HOLDOUT_START = "2025-01-01"
 
-# 收盘/新闻时点划分：15:00 及以后的新闻计入下一交易日
-MARKET_CLOSE = dtime(15, 0, 0)
-
 # 评估参数
 HORIZONS = (1, 5, 10)
 QUANTILES = 5
@@ -63,10 +60,54 @@ WEAK_LABEL_THRESHOLD = 2
 OOS_START_YEAR = 2023   # 2022 年没有历史训练集，分类器得分留空
 
 # 回测与检验参数
-COST_BPS_LIST = (0, 5, 10, 20)
 BLOCK_DAYS = 5
 PLACEBO_B = 1000
 PLACEBO_SEED = 20261221
+
+# 统一交易成本（用户给定的费率表；不含融券费）
+COMMISSION_BPS = 3.0              # 佣金：买卖双边各 3bps
+SLIPPAGE_BPS = 8.0                # 冲击滑点：买卖双边各 8bps
+STAMP_DUTY_BPS_BEFORE = 10.0      # 印花税：仅卖出单边，2023-08-28 前 10bps
+STAMP_DUTY_BPS_AFTER = 5.0        # 印花税：仅卖出单边，2023-08-28 起 5bps
+STAMP_DUTY_SWITCH_DATE = "2023-08-28"
+BUY_COST_BPS = COMMISSION_BPS + SLIPPAGE_BPS                              # 11bps
+SELL_COST_BPS_BEFORE = COMMISSION_BPS + SLIPPAGE_BPS + STAMP_DUTY_BPS_BEFORE  # 21bps
+SELL_COST_BPS_AFTER = COMMISSION_BPS + SLIPPAGE_BPS + STAMP_DUTY_BPS_AFTER    # 16bps
+
+# 因子分组（主比较为情绪因子 vs 关注度因子；旧版因子仅作诊断对照）
+ATTENTION_FACTORS = ("NAR_8", "NAR_binary", "NAR_5", "NAR_daily")
+SENTIMENT_LEX_FACTORS = ("LEX_daily", "LEX_5", "LEX_8")
+SENTIMENT_CLS_FACTORS = ("CLS_daily", "CLS_5", "CLS_8")
+CORE_FACTORS = ATTENTION_FACTORS + SENTIMENT_LEX_FACTORS + SENTIMENT_CLS_FACTORS
+LEGACY_CONTROL_FACTORS = ("LEGACY", "LEGACY_lag1", "PROTO_corr_ema31", "PROTO_corr_ema5")
+ALL_SCORECARD_FACTORS = CORE_FACTORS + LEGACY_CONTROL_FACTORS
+
+FACTOR_GROUP = {
+    **{f: "attention" for f in ATTENTION_FACTORS},
+    **{f: "sentiment_lexicon" for f in SENTIMENT_LEX_FACTORS},
+    **{f: "sentiment_cls" for f in SENTIMENT_CLS_FACTORS},
+    "LEGACY": "legacy_control",
+    "LEGACY_lag1": "legacy_control",
+    "PROTO_corr_ema31": "legacy_control",
+    "PROTO_corr_ema5": "legacy_control",
+}
+FACTOR_ROLE = {f: ("core" if f in CORE_FACTORS else "legacy_control") for f in ALL_SCORECARD_FACTORS}
+FACTOR_LABELS = {
+    "NAR_8": "NAR_8（δ=0.8）",
+    "NAR_binary": "NAR_binary（二值）",
+    "NAR_5": "NAR_5（δ=0.5）",
+    "NAR_daily": "NAR_daily（当日）",
+    "LEX_daily": "LEX_daily（词典当日）",
+    "LEX_5": "LEX_5（词典 δ=0.5）",
+    "LEX_8": "LEX_8（词典 δ=0.8）",
+    "CLS_daily": "CLS_daily（弱监督当日）",
+    "CLS_5": "CLS_5（弱监督 δ=0.5）",
+    "CLS_8": "CLS_8（弱监督 δ=0.8）",
+    "LEGACY": "旧因子（原样，含时点泄漏）",
+    "LEGACY_lag1": "旧因子（滞后 1 日）",
+    "PROTO_corr_ema31": "旧原型（修正时点）",
+    "PROTO_corr_ema5": "旧原型（δ=0.5，修正）",
+}
 
 # 制图字体
 FIGURE_FONT = "Microsoft YaHei"

@@ -12,24 +12,23 @@ sample_duplicate_rows_removed,2,标题+时间+代码完全重复行（保留首�
 sample_rows_after_dedup,220542,去重后的建模样本
 sample_unique_codes,5526,去重样本涉及股票代码数
 sample_after_close_share,0.9295825738408103,样本中 15:00 及以后发布占比
-sample_mapped_same_day,15002,交易日 15:00 前发布，可计入当日因子
-sample_mapped_next_day,205540,15:00 后或非交易日发布，计入下一交易日
-sample_mapped_outside_signal,94,映射到 2026-08-07 之后（信号区间外，剔除）
+sample_mapped_next_day,220542,统一 T+1：全部计入严格晚于发布自然日的下一个交易日
+sample_mapped_outside_signal,97,映射到 2026-08-07 之后（信号区间外，剔除）
 price_universe_codes,4605,价格缓存股票池（当前在市沪深 A 股，不含北交所/已退市）
 sample_rows_in_price_universe,187043,样本中属于价格股票池的新闻数
 sample_share_in_price_universe,0.8481060296904898,样本中属于价格股票池的占比
-model_news_rows,186963,最终进入因子矩阵的新闻数（价格池且信号区间内）
-stock_day_count,176326,最终样本的股票-交易日观测数
-stock_day_mean,1.0603257602395564,平均每只股票每活跃日新闻条数
+model_news_rows,186961,最终进入因子矩阵的新闻数（价格池且信号区间内）
+stock_day_count,176344,最终样本的股票-交易日观测数
+stock_day_mean,1.0602061879054576,平均每只股票每活跃日新闻条数
 stock_day_median,1.0,中位数
 stock_day_p95,2.0,95% 分位数
 stock_day_max,6,最大值
-active_codes_mean,712.6100628930818,活跃股票池均值（过去 5 个交易日内有映射新闻）
-active_codes_min,91,最小值，日期 2022-01-04
-active_codes_max,2903,最大值，日期 2024-04-30
-daily_news_mean,167.9811320754717,平均每个交易日映射新闻条数（价格池）
+active_codes_mean,712.6972147349505,活跃股票池均值（过去 5 个交易日内有映射新闻）
+active_codes_min,50,最小值，日期 2022-01-04
+active_codes_max,2869,最大值，日期 2024-04-30
+daily_news_mean,167.9793351302785,平均每个交易日映射新闻条数（价格池）
 daily_news_median,151.0,中位数
-daily_news_max,1143,最大值，日期 2024-04-29
+daily_news_max,1213,最大值，日期 2024-04-29
 signal_days,1113,信号区间 2022-01-04 ~ 2026-08-07 交易日数
 price_days,1199,价格缓存交易日数 2022-01-04 ~ 2026-12-15
 price_missing_share,0.043793823843430876,价格矩阵缺失值占比

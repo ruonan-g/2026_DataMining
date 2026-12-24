@@ -37,7 +37,7 @@
 !/data/factor/
 # 新因子面板 factor_panel.npz、新闻得分、元数据
 !/data/factor_v2/
-# 23 张结果表、10 张图与运行日志
+# 25 张结果表、10 张正式报告图（另有 3 张前期诊断图留存）与运行日志
 !/data/results/
 !/data/cache/
 /data/cache/*

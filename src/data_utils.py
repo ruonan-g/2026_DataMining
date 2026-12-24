@@ -1,7 +1,6 @@
 """数据读取、交易日映射与矩阵构造等公共工具。"""
 from __future__ import annotations
 
-from datetime import time as dtime
 from pathlib import Path
 
 import numpy as np
@@ -101,23 +100,17 @@ def signal_calendar(prices: pd.DataFrame) -> pd.DatetimeIndex:
 
 
 def map_trade_date(dt: pd.Series, calendar: pd.DatetimeIndex) -> np.ndarray:
-    """把新闻发布时间映射到可交易的交易日。
+    """把新闻发布时间按统一 T+1 规则映射到可交易的交易日。
 
-    规则：交易日 15:00 前发布 -> 当日收盘可交易（计入当日因子）；
-    交易日 15:00 及以后、周末或节假日发布 -> 下一交易日。
+    规则：无论发布自然日当天何时发布，均计入严格晚于发布自然日的第一个交易日。
     若映射结果晚于 calendar 的最后一个交易日，返回 NaT。
     """
     dates = dt.dt.normalize().to_numpy()
     cal = calendar.to_numpy()
-    pos = np.searchsorted(cal, dates, side="left")
-    in_cal = (pos < len(cal)) & (cal[np.minimum(pos, len(cal) - 1)] == dates)
-    after_close = dt.dt.time.to_numpy() >= dtime(15, 0, 0)
-    same_day = in_cal & (~after_close)
     nxt = np.searchsorted(cal, dates, side="right")
-    idx = np.where(same_day, pos, nxt)
     out = np.full(len(dt), np.datetime64("NaT"), dtype="datetime64[ns]")
-    ok = idx < len(cal)
-    out[ok] = cal[idx[ok]]
+    ok = nxt < len(cal)
+    out[ok] = cal[nxt[ok]]
     return out
 
 

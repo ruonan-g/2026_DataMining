@@ -1,13 +1,13 @@
 {
-  "created_at": "2026-12-21 19:26:58",
+  "created_at": "2026-12-24 15:24:40",
   "sample": {
     "sample_rows_before_dedup": 220544,
     "duplicate_rows_removed": 2,
     "sample_rows_after_dedup": 220542,
     "unique_codes_raw": 5526
   },
-  "n_news_model": 186963,
-  "n_news_price_pool_outside_signal": 80,
+  "n_news_model": 186961,
+  "n_news_price_pool_outside_signal": 82,
   "n_codes": 4605,
   "n_signal_days": 1113,
   "signal_start": "2022-01-04",
@@ -34,7 +34,7 @@
   "nar_decay": 0.8,
   "nar_gain": 0.2,
   "active_lookback_days": 5,
-  "active_mean": 712.6100628930818,
+  "active_mean": 712.6972147349505,
   "prototype": {
     "n_template_pairs": 25.0,
     "pos_neg_cosine_mean": 0.8414860367774963,

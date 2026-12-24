@@ -6,7 +6,11 @@
 - 因子比较的公开窗口：2023-01-01 ~ 2026-08-07（弱监督情绪因子 2023 年起有样本外值）；
 - NAR 主检验同时报告全样本、开发期 2022-2024、留出期 2025-2026 与分年度结果；2025-2026 曾参与 δ=0.8 选择，仅作复核/稳健性窗口；
 - IC 为日度 RankIC（Spearman）；NW t 为 Newey-West HAC t 值，滞后阶数 = max(h, 1)；
-- 组合成本：多空价差按总换手 (to_long+to_short) 扣；多头与多头超额只按多头换手 to_long 扣（含 5 日分块）；
+- 因子比较的公平窗口为 2023-01-01 ~ 2026-08-07（CLS 弱监督情绪得分 2023 年起逐年滚动生成）；
+- 组合成本统一按买入、卖出换手分别乘以对应费率：买入 11bps；卖出 2023-08-28 前 21bps、当日起 16bps
+  （佣金双边 3bps + 滑点双边 8bps + 印花税卖出单边 10/5bps；不含融券费）；
+- 多空价差同时扣除多头与空头两腿成本；多头与多头超额只扣除多头腿成本；
+- 每个因子均计算 IC/ICIR、组合 Sharpe 与年化超额收益率（毛/净），并输出到 factor_scorecard_2023_2026.csv；
 - 安慰剂为固定 NAR_8/δ=0.8/h=1 的单假设置换检验，未做多重检验校正。
 
 运行：python src/evaluation.py
@@ -26,10 +30,16 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import (
-    ACTIVE_LOOKBACK,
+    ALL_SCORECARD_FACTORS,
+    ATTENTION_FACTORS,
     BLOCK_DAYS,
-    COST_BPS_LIST,
+    BUY_COST_BPS,
+    COMMISSION_BPS,
+    CORE_FACTORS,
     DEV_END,
+    FACTOR_GROUP,
+    FACTOR_LABELS,
+    FACTOR_ROLE,
     FACTOR_V2_DIR,
     FM_MIN_STOCKS,
     HOLDOUT_START,
@@ -39,8 +49,15 @@ from config import (
     NAR_GAIN,
     PLACEBO_B,
     PLACEBO_SEED,
+    SELL_COST_BPS_AFTER,
+    SELL_COST_BPS_BEFORE,
+    SENTIMENT_LEX_FACTORS,
     SIGNAL_END,
     SIGNAL_START,
+    SLIPPAGE_BPS,
+    STAMP_DUTY_BPS_AFTER,
+    STAMP_DUTY_BPS_BEFORE,
+    STAMP_DUTY_SWITCH_DATE,
     TABLES_DIR,
 )
 from data_utils import ema, forward_returns, load_prices
@@ -74,6 +91,16 @@ def rank01(x: np.ndarray) -> np.ndarray:
 
 def _dates_mask(calendar: pd.DatetimeIndex, start: str, end: str) -> np.ndarray:
     return (calendar >= pd.Timestamp(start)) & (calendar <= pd.Timestamp(end))
+
+
+def _factor_matrix(factors: dict[str, np.ndarray], name: str) -> np.ndarray:
+    """返回因子矩阵；LEGACY_lag1 为旧因子整体右移一个交易日。"""
+    if name == "LEGACY_lag1":
+        base = factors["LEGACY"]
+        lag = np.full_like(base, np.nan)
+        lag[:, 1:] = base[:, :-1]
+        return lag
+    return factors[name]
 
 
 # ---------------------------------------------------------------------------
@@ -471,8 +498,44 @@ def run_correlations_and_fm(data: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     return corr_df, fm_df
 
 
+def run_factor_cross_corr(data: dict) -> pd.DataFrame:
+    """核心因子两两之间的日度横截面 Spearman 相关（2023-2026）。"""
+    calendar, active, factors = data["calendar"], data["active"], data["factors"]
+    dts = np.where(_dates_mask(calendar, "2023-01-01", SIGNAL_END))[0]
+    rows = []
+    for i, fa in enumerate(CORE_FACTORS):
+        for fb in CORE_FACTORS[i + 1:]:
+            ma, mb = factors[fa], factors[fb]
+            vals = []
+            for t in dts:
+                m = active[:, t] & np.isfinite(ma[:, t]) & np.isfinite(mb[:, t])
+                if m.sum() < 80:
+                    continue
+                x, y = ma[m, t], mb[m, t]
+                if np.std(x) == 0 or np.std(y) == 0:
+                    continue
+                v = float(np.corrcoef(rankdata(x), rankdata(y))[0, 1])
+                if np.isfinite(v):
+                    vals.append(v)
+            rows.append({
+                "factor_a": fa, "factor_b": fb,
+                "mean_spearman": float(np.mean(vals)) if vals else np.nan,
+                "n_days": len(vals),
+            })
+    df = pd.DataFrame(rows)
+    df.to_csv(TABLES_DIR / "factor_cross_corr.csv", index=False, encoding="utf-8-sig")
+    key_pairs = {
+        ("NAR_8", "NAR_binary"), ("NAR_8", "LEX_8"), ("NAR_8", "CLS_8"),
+        ("NAR_5", "LEX_5"), ("NAR_5", "CLS_5"), ("LEX_8", "CLS_8"),
+    }
+    print("\n[核心因子横截面相关 2023-2026，代表对]")
+    key = df[df.apply(lambda r: (r["factor_a"], r["factor_b"]) in key_pairs, axis=1)]
+    print(key.to_string(index=False, float_format=lambda v: f"{v:+.4f}"))
+    return df
+
+
 # ---------------------------------------------------------------------------
-# 4) 组合回测（日频再平衡 + 5 日分块再平衡）
+# 4) 组合回测（日频平衡 + 5 日分块平衡；统一买卖分边费率）
 # ---------------------------------------------------------------------------
 def _perf(r: np.ndarray, ann_factor: float, ddof: int = 1) -> dict:
     r = np.asarray(r, dtype=float)
@@ -486,17 +549,37 @@ def _perf(r: np.ndarray, ann_factor: float, ddof: int = 1) -> dict:
     return {"ann_ret": float(mu), "ann_vol": float(vol), "sharpe": float(mu / vol) if vol > 0 else np.nan, "mdd": mdd}
 
 
-def _turnover_equal(prev: set, cur: set) -> float:
-    """等权组合的单边换手率：0.5 * sum_i |w_cur,i - w_prev,i|。"""
+def _fee_rates(rebalance_date) -> tuple[float, float]:
+    """调仓日适用的（买入费率, 卖出费率）：佣金+滑点+卖出单边印花税。"""
+    buy = BUY_COST_BPS / 10000.0
+    sell_bps = (
+        SELL_COST_BPS_BEFORE
+        if pd.Timestamp(rebalance_date) < pd.Timestamp(STAMP_DUTY_SWITCH_DATE)
+        else SELL_COST_BPS_AFTER
+    )
+    return buy, sell_bps / 10000.0
+
+
+def _turnover_sides(prev: set, cur: set) -> tuple[float, float]:
+    """等权组合从 prev 调至 cur 的买入、卖出换手（占组合净值比例）。
+
+    prev 为空表示从现金建仓：买入 1、卖出 0。满仓组合正常调仓时买、卖相等。
+    """
+    if not prev and not cur:
+        return 0.0, 0.0
     if not prev:
-        return 1.0
+        return 1.0, 0.0
+    if not cur:
+        return 0.0, 1.0
     n_prev, n_cur = len(prev), len(cur)
     common = len(prev & cur)
-    diff = (n_prev - common) / n_prev + (n_cur - common) / n_cur + common * abs(1.0 / n_cur - 1.0 / n_prev)
-    return 0.5 * diff
+    w_prev, w_cur = 1.0 / n_prev, 1.0 / n_cur
+    buy = (n_cur - common) * w_cur + common * max(w_cur - w_prev, 0.0)
+    sell = (n_prev - common) * w_prev + common * max(w_prev - w_cur, 0.0)
+    return float(buy), float(sell)
 
 
-def portfolio_daily(signal, daily_ret, active, calendar, start, end, cost_bps_list=COST_BPS_LIST):
+def portfolio_daily(signal, daily_ret, active, calendar, start, end):
     idxs = np.where(_dates_mask(calendar, start, end))[0]
     recs = []
     prev_top, prev_bot = set(), set()
@@ -516,11 +599,24 @@ def portfolio_daily(signal, daily_ret, active, calendar, start, end, cost_bps_li
         top, bot, bench = qm[4], qm[0], float(y.mean())
         cur_top = set(idx[q == 4].tolist())
         cur_bot = set(idx[q == 0].tolist())
-        to_long = _turnover_equal(prev_top, cur_top)
-        to_short = _turnover_equal(prev_bot, cur_bot)
+        long_buy, long_sell = _turnover_sides(prev_top, cur_top)
+        # 空头组合：开空/加空 = 卖出，平空/减空 = 买入
+        short_sell, short_buy = _turnover_sides(prev_bot, cur_bot)
+        buy_rate, sell_rate = _fee_rates(calendar[t])
+        cost_long = long_buy * buy_rate + long_sell * sell_rate
+        cost_short = short_buy * buy_rate + short_sell * sell_rate
+        cost_spread = cost_long + cost_short
         recs.append({
             "date": calendar[t], "top": top, "bot": bot, "spread": top - bot, "bench": bench,
-            "to_long": to_long, "to_short": to_short, "long_excess": top - bench,
+            "long_excess": top - bench,
+            "long_buy": long_buy, "long_sell": long_sell,
+            "short_buy": short_buy, "short_sell": short_sell,
+            "to_long": max(long_buy, long_sell), "to_short": max(short_buy, short_sell),
+            "cost_long": cost_long, "cost_short": cost_short, "cost_spread": cost_spread,
+            "spread_net": (top - bot) - cost_spread,
+            "long_net": top - cost_long,
+            "long_excess_net": (top - bench) - cost_long,
+            "short_leg_net": -bot - cost_short,
             "Q1_pct": qm[0] * 100, "Q2_pct": qm[1] * 100, "Q3_pct": qm[2] * 100,
             "Q4_pct": qm[3] * 100, "Q5_pct": qm[4] * 100,
         })
@@ -529,10 +625,10 @@ def portfolio_daily(signal, daily_ret, active, calendar, start, end, cost_bps_li
     res = {}
     if df.empty:
         return res, df
+    spread = df["spread"].to_numpy()
     top = df["top"].to_numpy()
     bot = df["bot"].to_numpy()
     bench = df["bench"].to_numpy()
-    spread = df["spread"].to_numpy()
     to_long = df["to_long"].to_numpy()
     to_short = df["to_short"].to_numpy()
     res["gross_spread"] = _perf(spread, 252.0)
@@ -540,20 +636,22 @@ def portfolio_daily(signal, daily_ret, active, calendar, start, end, cost_bps_li
     res["gross_short_leg"] = _perf(-bot, 252.0)
     res["benchmark_active"] = _perf(bench, 252.0)
     res["excess_long_vs_active"] = _perf(top - bench, 252.0)
+    res["net_spread_fee"] = _perf(df["spread_net"].to_numpy(), 252.0)
+    res["net_long_fee"] = _perf(df["long_net"].to_numpy(), 252.0)
+    res["net_short_leg_fee"] = _perf(df["short_leg_net"].to_numpy(), 252.0)
+    res["net_long_excess_fee"] = _perf(df["long_excess_net"].to_numpy(), 252.0)
     res["avg_spread_pct"] = float(spread.mean() * 100)
     res["win_rate"] = float((spread > 0).mean())
     res["avg_TO_long"] = float(to_long.mean())
     res["avg_TO_short"] = float(to_short.mean())
+    res["avg_cost_long_pct"] = float(df["cost_long"].mean() * 100)
+    res["avg_cost_short_pct"] = float(df["cost_short"].mean() * 100)
+    res["avg_cost_spread_pct"] = float(df["cost_spread"].mean() * 100)
     res["n_days"] = int(len(df))
-    for c in cost_bps_list:
-        cc = c / 10000.0
-        res[f"net_spread_cost{c}bps"] = _perf(spread - cc * (to_long + to_short), 252.0)
-        res[f"net_long_cost{c}bps"] = _perf(top - cc * to_long, 252.0)
-        res[f"net_long_excess_cost{c}bps"] = _perf((top - bench) - cc * to_long, 252.0)
     return res, df
 
 
-def portfolio_blocks(signal, fwd_h, active, calendar, start, end, block=BLOCK_DAYS, cost_bps_list=COST_BPS_LIST):
+def portfolio_blocks(signal, fwd_h, active, calendar, start, end, block=BLOCK_DAYS):
     dts = np.where(_dates_mask(calendar, start, end))[0]
     idxs = dts[::block]
     recs = []
@@ -576,13 +674,25 @@ def portfolio_blocks(signal, fwd_h, active, calendar, start, end, block=BLOCK_DA
         top, bot, bench = qm[4], qm[0], float(y.mean())
         cur_top = set(idx[q == 4].tolist())
         cur_bot = set(idx[q == 0].tolist())
-        to_long = _turnover_equal(prev_top, cur_top)
-        to_short = _turnover_equal(prev_bot, cur_bot)
-        to_total = to_long + to_short
+        long_buy, long_sell = _turnover_sides(prev_top, cur_top)
+        short_sell, short_buy = _turnover_sides(prev_bot, cur_bot)
+        buy_rate, sell_rate = _fee_rates(calendar[t])
+        cost_long = long_buy * buy_rate + long_sell * sell_rate
+        cost_short = short_buy * buy_rate + short_sell * sell_rate
+        cost_spread = cost_long + cost_short
         recs.append({
             "date": calendar[t], "top": top, "bot": bot, "spread": top - bot, "bench": bench,
-            "turnover_long": to_long, "turnover_short": to_short, "turnover_total": to_total,
             "long_excess": top - bench,
+            "turnover_long": max(long_buy, long_sell),
+            "turnover_short": max(short_buy, short_sell),
+            "turnover_total": max(long_buy, long_sell) + max(short_buy, short_sell),
+            "long_buy": long_buy, "long_sell": long_sell,
+            "short_buy": short_buy, "short_sell": short_sell,
+            "cost_long": cost_long, "cost_short": cost_short, "cost_spread": cost_spread,
+            "spread_net": (top - bot) - cost_spread,
+            "long_net": top - cost_long,
+            "long_excess_net": (top - bench) - cost_long,
+            "short_leg_net": -bot - cost_short,
         })
         prev_top, prev_bot = cur_top, cur_bot
     df = pd.DataFrame(recs)
@@ -602,90 +712,194 @@ def portfolio_blocks(signal, fwd_h, active, calendar, start, end, block=BLOCK_DA
     res["gross_short_leg"] = _perf(-bot, ann_factor)
     res["excess_long_vs_active"] = _perf(top - bench, ann_factor)
     res["benchmark_active"] = _perf(bench, ann_factor)
+    res["net_spread_fee"] = _perf(df["spread_net"].to_numpy(), ann_factor)
+    res["net_long_fee"] = _perf(df["long_net"].to_numpy(), ann_factor)
+    res["net_short_leg_fee"] = _perf(df["short_leg_net"].to_numpy(), ann_factor)
+    res["net_long_excess_fee"] = _perf(df["long_excess_net"].to_numpy(), ann_factor)
     res["avg_spread_pct"] = float(spread.mean() * 100)
     res["win_rate"] = float((spread > 0).mean())
     res["avg_TO_long"] = float(to_long.mean())
     res["avg_TO_short"] = float(to_short.mean())
     res["avg_turnover_total"] = float(to_total.mean())
+    res["avg_cost_long_pct"] = float(df["cost_long"].mean() * 100)
+    res["avg_cost_short_pct"] = float(df["cost_short"].mean() * 100)
+    res["avg_cost_spread_pct"] = float(df["cost_spread"].mean() * 100)
     res["n_blocks"] = int(len(df))
-    for c in cost_bps_list:
-        cc = c / 10000.0
-        res[f"net_spread_cost{c}bps"] = _perf(spread - cc * to_total, ann_factor)
-        res[f"net_long_cost{c}bps"] = _perf(top - cc * to_long, ann_factor)
-        res[f"net_long_excess_cost{c}bps"] = _perf((top - bench) - cc * to_long, ann_factor)
     return res, df
 
 
-def run_portfolios(data: dict):
-    calendar, active, fwd, factors = data["calendar"], data["active"], data["fwd"], data["factors"]
-    nar = factors["NAR_8"]
-    ret1 = fwd[1]
+def _summary_lookup(summary: pd.DataFrame, factor: str, window: str, frequency: str, strategy: str, field: str) -> float:
+    sub = summary[
+        (summary["factor"] == factor)
+        & (summary["window"] == window)
+        & (summary["frequency"] == frequency)
+        & (summary["strategy"] == strategy)
+    ]
+    if sub.empty:
+        return np.nan
+    val = sub.iloc[0].get(field, np.nan)
+    return float(val) if pd.notna(val) else np.nan
+
+
+def _build_scorecard_2023_2026(comp_df: pd.DataFrame, daily_df: pd.DataFrame, block_df: pd.DataFrame) -> pd.DataFrame:
+    """把 2023-2026 公平窗口的 IC/ICIR 与组合指标合并为每个因子一行的评分卡。"""
+    daily = daily_df[daily_df["window"] == "2023_2026"]
+    blocks = block_df[block_df["window"] == "2023_2026"]
+    block_freq = f"block_{BLOCK_DAYS}d"
     rows = []
-    windows = [("full_2022_2026", SIGNAL_START, SIGNAL_END), ("dev_2022_2024", SIGNAL_START, DEV_END), ("holdout_2025_2026", HOLDOUT_START, SIGNAL_END)]
-    daily_ts_full = None
-    for wname, st, en in windows:
-        res, df = portfolio_daily(nar, ret1, active, calendar, st, en, cost_bps_list=COST_BPS_LIST)
-        for k, v in res.items():
-            if isinstance(v, dict):
-                rows.append({"frequency": "daily", "window": wname, "strategy": k, **v, "n": res["n_days"]})
-            else:
-                rows.append({"frequency": "daily", "window": wname, "strategy": k, "value": v, "n": res["n_days"]})
-        if wname == "full_2022_2026":
-            daily_ts_full = df.copy()
-            for c in [0, 5, 10, 20]:
-                cc = c / 10000.0
-                daily_ts_full[f"spread_net{c}bps"] = df["spread"] - cc * (df["to_long"] + df["to_short"])
-                daily_ts_full[f"long_excess_net{c}bps"] = df["long_excess"] - cc * df["to_long"]
-    daily_df = pd.DataFrame(rows)
-    daily_df.to_csv(TABLES_DIR / "portfolio_daily_summary.csv", index=False, encoding="utf-8-sig")
-    if daily_ts_full is not None:
-        daily_ts_full.to_csv(TABLES_DIR / "portfolio_daily_timeseries.csv", index=False, encoding="utf-8-sig")
-
-    block_rows = []
-    block_ts_full = None
-    for wname, st, en in windows:
-        res, df = portfolio_blocks(nar, fwd[5], active, calendar, st, en, block=BLOCK_DAYS, cost_bps_list=COST_BPS_LIST)
-        for k, v in res.items():
-            if isinstance(v, dict):
-                block_rows.append({"frequency": f"block_{BLOCK_DAYS}d", "window": wname, "strategy": k, **v, "n": res["n_blocks"]})
-            else:
-                block_rows.append({"frequency": f"block_{BLOCK_DAYS}d", "window": wname, "strategy": k, "value": v, "n": res["n_blocks"]})
-        if wname == "full_2022_2026":
-            block_ts_full = df.copy()
-            for c in [0, 5, 10, 20]:
-                cc = c / 10000.0
-                block_ts_full[f"spread_net{c}bps"] = df["spread"] - cc * df["turnover_total"]
-                block_ts_full[f"excess_long_net{c}bps"] = df["long_excess"] - cc * df["turnover_long"]
-    block_df = pd.DataFrame(block_rows)
-    block_df.to_csv(TABLES_DIR / "portfolio_blocks_summary.csv", index=False, encoding="utf-8-sig")
-    if block_ts_full is not None:
-        block_ts_full.to_csv(TABLES_DIR / "portfolio_blocks_timeseries.csv", index=False, encoding="utf-8-sig")
-
-    print("\n[组合回测 日频，全样本]")
-    for strat in ["gross_spread", "gross_long", "gross_short_leg", "benchmark_active", "excess_long_vs_active",
-                  "net_spread_cost5bps", "net_spread_cost10bps", "net_long_cost5bps", "net_long_cost10bps",
-                  "avg_spread_pct", "win_rate", "avg_TO_long", "avg_TO_short", "n_days"]:
-        sub = daily_df[(daily_df.frequency == "daily") & (daily_df.window == "full_2022_2026") & (daily_df.strategy == strat)]
-        if sub.empty:
+    for f in ALL_SCORECARD_FACTORS:
+        c1 = comp_df[(comp_df["factor"] == f) & (comp_df["h"] == 1)]
+        c5 = comp_df[(comp_df["factor"] == f) & (comp_df["h"] == 5)]
+        if c1.empty or c5.empty:
             continue
-        r = sub.iloc[0]
-        if "ann_ret" in sub.columns and pd.notna(r.get("ann_ret")):
-            print(f"{strat:>26s}: annRet={r.ann_ret*100:+7.2f}% vol={r.ann_vol*100:6.2f}% sharpe={r.sharpe:+.2f} mdd={r.mdd*100:6.2f}%")
-        else:
-            print(f"{strat:>26s}: {r['value']:.4f}")
-    print("\n[组合回测 5 日分块，全样本 / 留出期]")
-    for win in ["full_2022_2026", "holdout_2025_2026"]:
-        for strat in ["gross_spread", "net_spread_cost10bps", "net_long_cost10bps", "net_long_excess_cost10bps",
-                      "avg_TO_long", "avg_TO_short", "avg_turnover_total", "n_blocks"]:
-            sub = block_df[(block_df.window == win) & (block_df.strategy == strat)]
-            if sub.empty:
-                continue
-            r = sub.iloc[0]
-            if "ann_ret" in sub.columns and pd.notna(r.get("ann_ret")):
-                print(f"{win:>18s} {strat:>20s}: annRet={r.ann_ret*100:+7.2f}% vol={r.ann_vol*100:6.2f}% sharpe={r.sharpe:+.2f} mdd={r.mdd*100:6.2f}%")
-            else:
-                print(f"{win:>18s} {strat:>20s}: {r['value']:.4f}")
-    return daily_df, block_df
+        r1, r5 = c1.iloc[0], c5.iloc[0]
+
+        def dv(strategy: str, field: str) -> float:
+            return _summary_lookup(daily, f, "2023_2026", "daily", strategy, field)
+
+        def bv(strategy: str, field: str) -> float:
+            return _summary_lookup(blocks, f, "2023_2026", block_freq, strategy, field)
+
+        rows.append({
+            "factor": f,
+            "label": FACTOR_LABELS.get(f, f),
+            "group": FACTOR_GROUP.get(f, ""),
+            "role": FACTOR_ROLE.get(f, "legacy_control"),
+            "window": "2023_2026",
+            "start": "2023-01-01",
+            "end": SIGNAL_END,
+            "n_days": int(r1["n_days"]),
+            "avg_active": float(r1["avg_active"]),
+            "IC_h1": float(r1["IC"]),
+            "ICIR_h1": float(r1["ICIR"]),
+            "t_NW_h1": float(r1["t_NW"]),
+            "pos_ratio_h1": float(r1["pos_ratio"]),
+            "Q5_minus_Q1_h1_pct": float(r1["Q5_minus_Q1_pct"]),
+            "IC_h5": float(r5["IC"]),
+            "ICIR_h5": float(r5["ICIR"]),
+            "t_NW_h5": float(r5["t_NW"]),
+            "Q5_minus_Q1_h5_pct": float(r5["Q5_minus_Q1_pct"]),
+            "daily_gross_excess_long": dv("excess_long_vs_active", "ann_ret"),
+            "daily_gross_sharpe_long_excess": dv("excess_long_vs_active", "sharpe"),
+            "daily_gross_mdd_long_excess": dv("excess_long_vs_active", "mdd"),
+            "daily_net_excess_long": dv("net_long_excess_fee", "ann_ret"),
+            "daily_net_sharpe_long_excess": dv("net_long_excess_fee", "sharpe"),
+            "daily_net_mdd_long_excess": dv("net_long_excess_fee", "mdd"),
+            "daily_gross_spread": dv("gross_spread", "ann_ret"),
+            "daily_gross_sharpe_spread": dv("gross_spread", "sharpe"),
+            "daily_net_spread": dv("net_spread_fee", "ann_ret"),
+            "daily_net_sharpe_spread": dv("net_spread_fee", "sharpe"),
+            "daily_net_mdd_spread": dv("net_spread_fee", "mdd"),
+            "daily_avg_TO_long": dv("avg_TO_long", "value"),
+            "daily_avg_TO_short": dv("avg_TO_short", "value"),
+            "daily_avg_cost_long_pct": dv("avg_cost_long_pct", "value"),
+            "daily_avg_cost_spread_pct": dv("avg_cost_spread_pct", "value"),
+            "block5_gross_excess_long": bv("excess_long_vs_active", "ann_ret"),
+            "block5_gross_sharpe_long_excess": bv("excess_long_vs_active", "sharpe"),
+            "block5_gross_mdd_long_excess": bv("excess_long_vs_active", "mdd"),
+            "block5_net_excess_long": bv("net_long_excess_fee", "ann_ret"),
+            "block5_net_sharpe_long_excess": bv("net_long_excess_fee", "sharpe"),
+            "block5_net_mdd_long_excess": bv("net_long_excess_fee", "mdd"),
+            "block5_gross_spread": bv("gross_spread", "ann_ret"),
+            "block5_gross_sharpe_spread": bv("gross_spread", "sharpe"),
+            "block5_net_spread": bv("net_spread_fee", "ann_ret"),
+            "block5_net_sharpe_spread": bv("net_spread_fee", "sharpe"),
+            "block5_net_mdd_spread": bv("net_spread_fee", "mdd"),
+            "block5_avg_TO_long": bv("avg_TO_long", "value"),
+            "block5_avg_TO_short": bv("avg_TO_short", "value"),
+            "block5_avg_cost_long_pct": bv("avg_cost_long_pct", "value"),
+            "block5_avg_cost_spread_pct": bv("avg_cost_spread_pct", "value"),
+            "block5_n_blocks": int(round(bv("n_blocks", "value"))) if np.isfinite(bv("n_blocks", "value")) else 0,
+        })
+    return pd.DataFrame(rows)
+
+
+def run_portfolios(data: dict, comp_df: pd.DataFrame | None = None):
+    calendar, active, fwd, factors = data["calendar"], data["active"], data["fwd"], data["factors"]
+    ret1 = fwd[1]
+    if comp_df is None:
+        comp_df = pd.read_csv(TABLES_DIR / "factor_comparison_2023_2026.csv")
+
+    plans = [
+        ("2023_2026", "2023-01-01", SIGNAL_END, ALL_SCORECARD_FACTORS),
+        ("full_2022_2026", SIGNAL_START, SIGNAL_END, ATTENTION_FACTORS + SENTIMENT_LEX_FACTORS),
+        ("dev_2022_2024", SIGNAL_START, DEV_END, ("NAR_8",)),
+        ("holdout_2025_2026", HOLDOUT_START, SIGNAL_END, ("NAR_8",)),
+    ]
+    daily_rows, block_rows = [], []
+    daily_ts_parts, block_ts_parts = [], []
+
+    for wname, st, en, flist in plans:
+        for fname in flist:
+            mat = _factor_matrix(factors, fname)
+            meta = {
+                "factor": fname,
+                "factor_label": FACTOR_LABELS.get(fname, fname),
+                "group": FACTOR_GROUP.get(fname, ""),
+                "role": FACTOR_ROLE.get(fname, "legacy_control"),
+                "window": wname,
+            }
+
+            res, df = portfolio_daily(mat, ret1, active, calendar, st, en)
+            for k, v in res.items():
+                if isinstance(v, dict):
+                    daily_rows.append({**meta, "frequency": "daily", "strategy": k, **v, "n": res["n_days"]})
+                else:
+                    daily_rows.append({**meta, "frequency": "daily", "strategy": k, "value": v, "n": res["n_days"]})
+            if not df.empty:
+                d2 = df.copy()
+                for col in ("window", "factor", "factor_label", "group"):
+                    d2.insert(0, col, meta[col])
+                daily_ts_parts.append(d2)
+
+            resb, dfb = portfolio_blocks(mat, fwd[5], active, calendar, st, en, block=BLOCK_DAYS)
+            for k, v in resb.items():
+                if isinstance(v, dict):
+                    block_rows.append({**meta, "frequency": f"block_{BLOCK_DAYS}d", "strategy": k, **v, "n": resb["n_blocks"]})
+                else:
+                    block_rows.append({**meta, "frequency": f"block_{BLOCK_DAYS}d", "strategy": k, "value": v, "n": resb["n_blocks"]})
+            if not dfb.empty:
+                b2 = dfb.copy()
+                for col in ("window", "factor", "factor_label", "group"):
+                    b2.insert(0, col, meta[col])
+                block_ts_parts.append(b2)
+
+    daily_df = pd.DataFrame(daily_rows)
+    block_df = pd.DataFrame(block_rows)
+    daily_df.to_csv(TABLES_DIR / "portfolio_daily_summary.csv", index=False, encoding="utf-8-sig")
+    block_df.to_csv(TABLES_DIR / "portfolio_blocks_summary.csv", index=False, encoding="utf-8-sig")
+    if daily_ts_parts:
+        pd.concat(daily_ts_parts, ignore_index=True).to_csv(
+            TABLES_DIR / "portfolio_daily_timeseries.csv", index=False, encoding="utf-8-sig"
+        )
+    if block_ts_parts:
+        pd.concat(block_ts_parts, ignore_index=True).to_csv(
+            TABLES_DIR / "portfolio_blocks_timeseries.csv", index=False, encoding="utf-8-sig"
+        )
+
+    scorecard = _build_scorecard_2023_2026(comp_df, daily_df, block_df)
+    scorecard.to_csv(TABLES_DIR / "factor_scorecard_2023_2026.csv", index=False, encoding="utf-8-sig")
+
+    print("\n[因子评分卡 2023-2026：核心因子；IC 与组合统一口径]")
+    show = scorecard[scorecard["role"] == "core"][[
+        "factor", "IC_h1", "ICIR_h1", "t_NW_h1",
+        "daily_gross_excess_long", "daily_net_excess_long", "daily_net_sharpe_long_excess",
+        "block5_gross_excess_long", "block5_net_excess_long", "block5_net_sharpe_long_excess",
+    ]].copy()
+    for c in ["daily_gross_excess_long", "daily_net_excess_long", "block5_gross_excess_long", "block5_net_excess_long"]:
+        show[c] = show[c] * 100.0
+    print(show.to_string(index=False, float_format=lambda v: f"{v:+.4f}"))
+
+    print("\n[NAR_8 分期组合：全样本 / 开发期 / 复核期，统一费率]")
+    cols = ["window", "factor", "strategy", "ann_ret", "ann_vol", "sharpe", "mdd"]
+    sub = daily_df[(daily_df["factor"] == "NAR_8") & (daily_df["strategy"].isin(
+        ["gross_spread", "net_spread_fee", "excess_long_vs_active", "net_long_excess_fee"]
+    ))]
+    s = sub[cols].copy()
+    for c in ["ann_ret", "ann_vol", "mdd"]:
+        s[c] = s[c] * 100.0
+    print(s.to_string(index=False, float_format=lambda v: f"{v:+.3f}"))
+    return daily_df, block_df, scorecard
 
 
 # ---------------------------------------------------------------------------
@@ -762,13 +976,26 @@ def main():
     timing_df, comp_df = run_factor_comparisons(data)
     nar_res = run_nar_main(data)
     corr_df, fm_df = run_correlations_and_fm(data)
-    daily_df, block_df = run_portfolios(data)
+    cross_df = run_factor_cross_corr(data)
+    daily_df, block_df, scorecard = run_portfolios(data, comp_df)
     placebo_df = run_placebo(data)
 
     summary = {
         "elapsed_sec": round(time.time() - t0, 1),
         "n_signal_days": int(len(data["calendar"])),
         "active_mean": float(data["active"].sum(axis=0).mean()),
+        "cost_model": {
+            "commission_bps": COMMISSION_BPS,
+            "slippage_bps": SLIPPAGE_BPS,
+            "stamp_duty_bps_before": STAMP_DUTY_BPS_BEFORE,
+            "stamp_duty_bps_after": STAMP_DUTY_BPS_AFTER,
+            "stamp_duty_switch_date": STAMP_DUTY_SWITCH_DATE,
+            "buy_cost_bps": BUY_COST_BPS,
+            "sell_cost_bps_before": SELL_COST_BPS_BEFORE,
+            "sell_cost_bps_after": SELL_COST_BPS_AFTER,
+            "short_borrow_fee_included": False,
+            "turnover_method": "buy/sell turnover separated per rebalance; short opening is sell side",
+        },
     }
     with open(FACTOR_V2_DIR / "evaluation_meta.json", "w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
