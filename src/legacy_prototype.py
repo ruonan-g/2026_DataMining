@@ -12,7 +12,6 @@
 
 本文件保留旧版模板与 `compute_total_interpretation` 供 `factor_model.py`
 复算旧原型得分并输出诊断（正负原型余弦、得分分布），正式因子见 `factor_model.py`。
-旧版原始代码完整保存在 `archive/original_v1/`。
 """
 
 import os

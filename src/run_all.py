@@ -11,7 +11,10 @@
   python src/run_all.py                 # 全部阶段
   python src/run_all.py audit factors   # 只运行指定阶段
 前置条件：data/processed_data、data/cache/news_embeddings.npy、
-         data/cache/dict_proto_embeddings.npy、data/cache/prices_all_a_qfq.csv 已存在。
+         data/cache/dict_proto_embeddings.npy、data/cache/prices_all_a_qfq.csv、
+         data/cache/prices_all_a_qfq_open.csv 已存在。
+说明：报告“与前文情绪构造的衔接”一节的前文对照表不属于本流水线，
+      由 src/compare_prior_emotion.py 单独生成（读取 data/cache/prior_bge/）。
 """
 from __future__ import annotations
 

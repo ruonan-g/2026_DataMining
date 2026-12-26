@@ -136,7 +136,7 @@ def fig02_factor_ic_comparison():
     axes[0].set_yticks(y)
     axes[0].set_yticklabels(t_labels, fontsize=8.6)
     handles = [Patch(facecolor=GROUP_COLORS[g], label=GROUP_NAMES[g]) for g in ["attention", "sentiment_lexicon", "sentiment_cls"]]
-    handles += [Patch(facecolor="#9aa0a6", alpha=0.92, label="1 日前向收益"), Patch(facecolor="#9aa0a6", alpha=0.42, hatch="///", label="5 日前向收益")]
+    handles += [Patch(facecolor="#9aa0a6", alpha=0.92, label="1 日开盘到开盘收益"), Patch(facecolor="#9aa0a6", alpha=0.42, hatch="///", label="5 日开盘到开盘收益")]
     axes[1].legend(handles=handles, loc="lower right", frameon=True, facecolor="white", edgecolor="none", fontsize=8.2)
     fig.suptitle("图 2  情绪因子与关注度因子的横截面预测力比较（活跃池，2023-01-01 ~ 2026-08-07，871 个交易日）",
                  y=1.02, fontsize=12)
@@ -250,7 +250,7 @@ def fig04_fama_macbeth():
     ax2.set_title("（b）情绪因子与 NAR 同列时的系数")
     ax2.legend(frameon=False, fontsize=8.8, loc="lower right")
     ax2.set_xlim(-0.014, 0.024)
-    fig.suptitle("图 4  Fama–MacBeth 横截面回归（2023-2026，871 日，h=1）：控制价格特征与相互竞争后，仅 NAR 保持显著",
+    fig.suptitle("图 4  Fama–MacBeth 横截面回归（2023-2026，871 日，h=1）：控制价格特征与相互竞争后，仅 NAR_8 保持显著",
                  y=1.02, fontsize=11.5)
     fig.tight_layout()
     _save(fig, "fig04_fama_macbeth.png")
@@ -275,7 +275,7 @@ def fig05_nar_quintiles():
         ax.text(j, 0.62, f"Q5−Q1 = {sp:+.3f}%", ha="center", fontsize=9, color="black")
     ax.axhline(0, color="black", lw=0.8)
     ax.set_xticks(x)
-    ax.set_xticklabels([f"{int(h)} 日前向收益" for h in hs["h"]])
+    ax.set_xticklabels([f"{int(h)} 日开盘→开盘" for h in hs["h"]])
     ax.set_ylabel("组合平均收益（%）")
     ax.set_ylim(-0.22, 0.71)
     ax.set_title("图 5  NAR_8 五分组平均收益（全样本 2022-01 ~ 2026-08，Q5 为低关注度组）")
@@ -311,7 +311,7 @@ def fig06_cumulative_spreads():
         ax.set_title(title, loc="left", fontsize=10.5)
         ax.set_ylabel("累计净值")
         ax.legend(frameon=False, fontsize=8.4, loc="upper left")
-        ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 7]))
+        ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1]))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
         if ax in (axes[1, 0], axes[1, 1]):
             ax.set_xlabel("日期")
@@ -331,7 +331,7 @@ def fig07_decay_sensitivity():
             sub = df[(df.window == win) & (df.h == h)].sort_values("decay")
             ax.plot(sub["decay"], sub["IC"], marker="o", ms=4, lw=1.5, color=colors[win], label=labels[win])
         ax.axhline(0, color="black", lw=0.7)
-        ax.set_title(f"{h} 日前向收益")
+        ax.set_title(f"{h} 日开盘到开盘")
         ax.set_xlabel("EMA 衰减系数 δ")
         ax.set_xticks([0.3, 0.5, 0.7, 0.8, 0.9])
     axes[0].set_ylabel("RankIC 均值")
@@ -360,7 +360,7 @@ def fig08_event_study():
         ax.set_xticks([0, 2, 4, 6, 8, 10])
         ax.legend(frameon=False, fontsize=8.5)
     axes[0].set_ylabel("平均异常收益（%，相对全市场等权）")
-    fig.suptitle("图 8  新闻事件窗口异常收益：情绪差异主要集中在事件日，随后整体回落（全样本）", fontsize=11.5)
+    fig.suptitle("图 8  新闻事件窗口异常收益：负面情绪事件日明显跑输，之后各组差异收窄（全样本）", fontsize=11.5)
     fig.tight_layout()
     _save(fig, "fig08_event_study.png")
 
@@ -382,7 +382,7 @@ def fig09_nar_yearly():
     ax.set_xticklabels(["2022", "2023", "2024", "2025", "2026\n(截至 8/7)"])
     ax.set_ylabel("RankIC 均值")
     ax.set_ylim(0, 0.058)
-    ax.set_title("图 9  NAR_8 分年度 RankIC（2026 年样本仅 144 个交易日，IC 明显走弱）")
+    ax.set_title("图 9  NAR_8 分年度 RankIC（2026 年样本仅 144 个交易日，h=5/10 明显回落）")
     ax.legend(title="预测期", frameon=False, ncol=3, loc="upper left")
     fig.tight_layout()
     _save(fig, "fig09_nar_yearly.png")
@@ -413,9 +413,9 @@ def fig10_robustness():
     ax.axvline(0, color="black", lw=0.8)
     ax.set_yticks(y)
     ax.set_yticklabels(sub["label"])
-    ax.set_xlabel("1 日前向收益 RankIC 均值")
+    ax.set_xlabel("1 日开盘到开盘收益 RankIC 均值")
     ax.set_xlim(-0.002, 0.030)
-    ax.set_title("图 10  NAR_8 稳健性：1 日前向收益 RankIC（全样本）")
+    ax.set_title("图 10  NAR_8 稳健性：1 日开盘到开盘收益 RankIC（全样本）")
     fig.tight_layout()
     _save(fig, "fig10_robustness.png")
 

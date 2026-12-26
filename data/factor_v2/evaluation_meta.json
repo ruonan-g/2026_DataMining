@@ -1,7 +1,9 @@
 {
-  "elapsed_sec": 199.7,
+  "elapsed_sec": 169.3,
   "n_signal_days": 1113,
   "active_mean": 712.6972147349505,
+  "return_convention": "open-to-open: fwd_h[t] = open[t+h]/open[t] - 1 (entry at mapped trade date open, exit at open t+h)",
+  "controls_timing": "all price controls based on t-1 close, available before t open",
   "cost_model": {
     "commission_bps": 3.0,
     "slippage_bps": 8.0,

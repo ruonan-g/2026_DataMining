@@ -1,9 +1,5 @@
 """兼容入口：`python src/calculate_factor.py` 现在调用新版因子构造流程。
 
-旧版“25 组对称原型 + 自然日 EMA + 全 A 股（含量价为 0 的股票）”的代码已归档到
-`archive/original_v1/src/calculate_factor.py`，其中旧原型模板与得分函数由
-`src/legacy_prototype.py` 保留，仅用于诊断与对照。
-
 新流程见 `src/factor_model.py`：
 - 读取去重后的新闻样本与 BGE 句向量；
 - 复算旧原型并输出诊断（不用于正式因子）；

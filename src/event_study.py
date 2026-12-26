@@ -1,9 +1,10 @@
 """事件研究：映射日前后 0~10 个交易日的原始收益与异常收益。
 
 口径：
-- 事件日 d 为新闻按统一 T+1 规则映射到的交易日；第 0 日收益 = close_d / close_{d-1} - 1，
-  第 k 日收益 = close_{d+k} / close_{d+k-1} - 1；
-- 异常收益 = 个股日收益 - 当日全价格池等权平均收益；
+- 事件日 d 为新闻按统一 T+1 规则映射到的交易日（该日开盘前新闻已知）；
+- 收益采用开盘到开盘口径：第 k 日收益 = open_{d+k+1} / open_{d+k} - 1，
+  即 k=0 为 d 日开盘买入、d+1 日开盘卖出/换仓的首个可交易持有期收益；
+- 异常收益 = 个股日收益 - 当日全价格池等权平均收益（同为开盘到开盘）；
 - 分组：全部事件；词典弱标签（正/负/中性）；弱监督分类器样本外得分（>0.5 / <-0.5 / 其余，2023 年起）；
 - 同时报告事件层面 t 值与按事件日聚合的日度组合 NW t 值（后者控制同日消息的横截面相关）。
 
@@ -23,7 +24,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import FACTOR_V2_DIR, SIGNAL_END, SIGNAL_START, TABLES_DIR
-from data_utils import load_prices
+from data_utils import load_open_prices
 from evaluation import nw_tstat
 
 
@@ -31,12 +32,13 @@ K_MAX = 10
 
 
 def run_event_study() -> pd.DataFrame:
-    prices = load_prices()
+    prices = load_open_prices()
     dates = prices.index
     codes = prices.columns.tolist()
     date_pos = pd.Series(np.arange(len(dates)), index=dates)
 
-    daily_ret = prices.pct_change(fill_method=None)
+    # 每个交易日的开盘到开盘收益：open_{t+1}/open_t - 1
+    daily_ret = prices.shift(-1) / prices - 1.0
     mkt = daily_ret.mean(axis=1).to_numpy(dtype=np.float64)  # 全价格池等权市场收益
     ret_np = daily_ret.to_numpy(dtype=np.float64)  # [dates x codes]
 
@@ -97,6 +99,7 @@ def run_event_study() -> pd.DataFrame:
             t_event = float(abn_m / (np.nanstd(abn[fin], ddof=1) / np.sqrt(n_ev))) if n_ev > 1 else np.nan
             # 按事件日聚合的等权组合异常收益
             day_ser = pd.Series(abn[fin]).groupby(tp_ok[fin]).mean()
+            day_mean = float(day_ser.mean()) if len(day_ser) else np.nan
             t_day = nw_tstat(day_ser.to_numpy(), max(k + 1, 1)) if len(day_ser) >= 5 else np.nan
             rows.append({
                 "group": gkey,
@@ -106,6 +109,7 @@ def run_event_study() -> pd.DataFrame:
                 "n_days": int(len(day_ser)),
                 "raw_mean_pct": raw_m * 100,
                 "abn_mean_pct": abn_m * 100,
+                "day_mean_pct": day_mean * 100,
                 "cum_abn_pct": cum * 100,
                 "t_event": t_event,
                 "t_day_nw": t_day,

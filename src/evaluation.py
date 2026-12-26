@@ -3,6 +3,7 @@
 所有因子均按“高值 = 预期高收益”统一方向：NAR 高表示近期新闻关注度低（关注度反转）。
 评价口径：
 - 主样本：活跃股票池 = 过去 5 个交易日内至少有一条映射到该股票的价格池新闻；
+- 收益口径：开盘到开盘，fwd_h[t] = open[t+h]/open[t] - 1；信号日 t 开盘买入，t+h 日开盘卖出/换仓；
 - 因子比较的公开窗口：2023-01-01 ~ 2026-08-07（弱监督情绪因子 2023 年起有样本外值）；
 - NAR 主检验同时报告全样本、开发期 2022-2024、留出期 2025-2026 与分年度结果；2025-2026 曾参与 δ=0.8 选择，仅作复核/稳健性窗口；
 - IC 为日度 RankIC（Spearman）；NW t 为 Newey-West HAC t 值，滞后阶数 = max(h, 1)；
@@ -60,7 +61,7 @@ from config import (
     STAMP_DUTY_SWITCH_DATE,
     TABLES_DIR,
 )
-from data_utils import ema, forward_returns, load_prices
+from data_utils import ema, forward_returns, load_open_prices, load_prices
 
 
 # ---------------------------------------------------------------------------
@@ -201,7 +202,10 @@ def load_panel():
     prices = load_prices().reindex(columns=codes)
     prices = prices.reindex(prices.index.union(calendar)).sort_index()
     assert (prices.columns.tolist() == codes)
-    fwd = forward_returns(prices, calendar, HORIZONS)
+    open_prices = load_open_prices().reindex(columns=codes)
+    open_prices = open_prices.reindex(open_prices.index.union(calendar)).sort_index()
+    assert (open_prices.columns.tolist() == codes)
+    fwd = forward_returns(open_prices, calendar, HORIZONS)
     return {
         "codes": codes,
         "calendar": calendar,
@@ -209,16 +213,19 @@ def load_panel():
         "cnt": cnt,
         "active": active,
         "prices": prices,
+        "open_prices": open_prices,
         "fwd": fwd,
     }
 
 
 def build_controls(prices: pd.DataFrame, calendar: pd.DatetimeIndex, codes: list[str]) -> dict[str, np.ndarray]:
-    ret1 = prices.pct_change(fill_method=None)
-    ret5 = prices / prices.shift(5) - 1.0
-    ret20 = prices / prices.shift(20) - 1.0
+    """价格控制变量：全部基于 t-1 日收盘，确保在 t 日开盘交易前可得。"""
+    prev_close = prices.shift(1)
+    ret1 = prev_close.pct_change(fill_method=None)
+    ret5 = prev_close / prev_close.shift(5) - 1.0
+    ret20 = prev_close / prev_close.shift(20) - 1.0
     vol20 = ret1.rolling(20, min_periods=15).std()
-    logp = np.log(prices)
+    logp = np.log(prev_close)
     controls = {
         "ret1": ret1,
         "ret5": ret5,
@@ -984,6 +991,8 @@ def main():
         "elapsed_sec": round(time.time() - t0, 1),
         "n_signal_days": int(len(data["calendar"])),
         "active_mean": float(data["active"].sum(axis=0).mean()),
+        "return_convention": "open-to-open: fwd_h[t] = open[t+h]/open[t] - 1 (entry at mapped trade date open, exit at open t+h)",
+        "controls_timing": "all price controls based on t-1 close, available before t open",
         "cost_model": {
             "commission_bps": COMMISSION_BPS,
             "slippage_bps": SLIPPAGE_BPS,

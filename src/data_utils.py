@@ -11,6 +11,7 @@ from config import (
     NEWS_EMBED_CACHE,
     NEWS_SAMPLE_END,
     NEWS_SAMPLE_START,
+    OPEN_PRICE_CACHE,
     PRICE_CACHE,
     PROCESSED_DIR,
     SIGNAL_END,
@@ -88,11 +89,22 @@ def load_news_with_embeddings():
     return news, emb, audit
 
 
-def load_prices() -> pd.DataFrame:
-    prices = pd.read_csv(PRICE_CACHE, index_col=0, parse_dates=True)
+def _read_price_cache(path: Path) -> pd.DataFrame:
+    prices = pd.read_csv(path, index_col=0, parse_dates=True)
     prices = prices.sort_index()
     prices.columns = [str(c).zfill(6) for c in prices.columns]
     return prices
+
+
+def load_prices() -> pd.DataFrame:
+    """读取前复权收盘价缓存（用于价格控制变量等）。"""
+    return _read_price_cache(PRICE_CACHE)
+
+
+def load_open_prices() -> pd.DataFrame:
+    """读取前复权开盘价缓存（用于开盘到开盘前向收益）。"""
+    prices = _read_price_cache(OPEN_PRICE_CACHE)
+    return prices.where(prices > 0)
 
 
 def signal_calendar(prices: pd.DataFrame) -> pd.DatetimeIndex:
@@ -149,10 +161,13 @@ def ema(mat: np.ndarray, decay: float, gain: float) -> np.ndarray:
     return fac
 
 
-def forward_returns(prices: pd.DataFrame, calendar: pd.DatetimeIndex, horizons=(1, 5, 10)) -> dict[int, np.ndarray]:
-    """前向收益矩阵：fwd[h][code_idx, date_idx] = close_{t+h}/close_t - 1（复权价）。"""
+def forward_returns(open_prices: pd.DataFrame, calendar: pd.DatetimeIndex, horizons=(1, 5, 10)) -> dict[int, np.ndarray]:
+    """前向收益矩阵（开盘到开盘）：fwd[h][code_idx, date_idx] = open_{t+h}/open_t - 1。
+
+    t 日为新闻映射交易日（T+1），在该日开盘买入，t+h 日开盘卖出或换仓。
+    """
     out: dict[int, np.ndarray] = {}
     for h in horizons:
-        f = (prices.shift(-h) / prices - 1.0).reindex(index=calendar)
+        f = (open_prices.shift(-h) / open_prices - 1.0).reindex(index=calendar)
         out[h] = f.to_numpy(dtype=np.float64).T
     return out

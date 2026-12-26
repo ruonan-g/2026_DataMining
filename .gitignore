@@ -1,12 +1,10 @@
 # ============================================================
 # 只提交“新方法”复现与交付所需的文件（白名单模式）
-# 默认忽略全部，再逐项放行；未列入白名单的旧文件不会进入仓库。
+# 默认忽略全部，再逐项放行；未列入白名单的文件不会进入仓库。
 #
-# 新流程不会读取以下文件，因此不提交（本地仍保留）：
-#   - archive/original_v1/            旧版源码归档（仅文档提及）
-#   - data/backtest/                  旧回测图与 factor_data.csv（旧 LFS 指针）
-#   - data/cache/dict_embeddings.npy  旧原型向量缓存（新流程用 dict_proto_embeddings.npy）
-#   - data/cache/prices_000300_qfq.csv 旧版沪深 300 价格缓存（新流程未使用）
+# 新流程不会读取的旧产物（archive/original_v1/、data/backtest/、
+# data/cache/dict_embeddings.npy、data/cache/prices_000300_qfq.csv）已清理，不再位于仓库内；
+# 如未来本地重新生成，亦不会被提交。
 #
 # 注意：data/factor/ 虽然也是旧版产物，但 src/factor_model.py 的
 # _load_legacy_factor() 会读取它作为 LEGACY 对照因子，故必须保留。
@@ -20,7 +18,8 @@
 !/.gitignore
 
 # 文档与报告
-!/docs/
+!/docs/程序设计说明.md
+!/docs/数据字典.md
 !/report/
 
 # 新方法源码
@@ -37,7 +36,7 @@
 !/data/factor/
 # 新因子面板 factor_panel.npz、新闻得分、元数据
 !/data/factor_v2/
-# 25 张结果表、10 张正式报告图（另有 3 张前期诊断图留存）与运行日志
+# 25 张结果表、1 张前文对照表（results/prior_emotion_comparison/）、10 张正式报告图与运行日志
 !/data/results/
 !/data/cache/
 /data/cache/*
@@ -47,6 +46,9 @@
 !/data/cache/dict_proto_embeddings.npy
 # 新流程使用的价格缓存
 !/data/cache/prices_all_a_qfq.csv
+!/data/cache/prices_all_a_qfq_open.csv
+# 前文 BGE 基准向量（compare_prior_emotion.py 读取，3 个 .npy 共约 1.1MB）
+!/data/cache/prior_bge/
 
 # 本地环境、IDE 与临时文件（位于白名单目录内也不提交）
 __pycache__/

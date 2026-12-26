@@ -1,8 +1,7 @@
 """兼容入口：`python src/backtest.py` 现在调用新版评估流程。
 
 旧版 Alphalens 回测（1D/7D/14D 与代码不一致、全股票池、未做时点/样本外区分、依赖
-data/backtest/factor_data.csv 这个 LFS 大文件）已归档到
-`archive/original_v1/src/backtest.py`。
+data/backtest/factor_data.csv 这个 LFS 大文件）已被替代，旧代码与旧回测输出已从仓库清理。
 
 新评估见 `src/evaluation.py`：直接读取 data/factor_v2/factor_panel.npz 与价格缓存，
 输出 RankIC / Newey-West t / 五分组收益 / 逐年与留出期 / 衰减敏感性 / 稳健性 /

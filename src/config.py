@@ -3,7 +3,8 @@
 所有模块共用该配置，保证样本区间、评估窗口和随机种子一致：
 - 新闻样本：2022-01-01 ~ 2026-08-08 23:59:59（与仓库已有的 BGE 句向量缓存对齐）；
 - 信号区间：2022-01-04 ~ 2026-08-07（A 股交易日）；
-- 前向收益使用完整价格缓存（截至 2026-12-15），因此信号区间尾部也有完整 1/5/10 日前向收益；
+- 前向收益采用开盘到开盘口径：fwd_h[t] = open[t+h]/open[t] - 1，t 日开盘买入、t+h 日开盘卖出/换仓；
+  完整开盘价缓存截至 2026-12-15，因此信号区间尾部也有完整 1/5/10 日前向收益；
 - 2022-01-04 ~ 2024-12-31 为开发期（dev），2025-01-01 ~ 2026-08-07 为留出期（holdout；代码/表格沿用该标签，但 δ=0.8 的选择参考过该窗口表现，实际按复核/稳健性窗口而非未触碰独立确认集解读）。
 - 5 日分块多头与多头超额成本按买入、卖出换手分别乘以对应费率后扣除；多空价差同时扣除多头与空头两腿成本。
 - 统一费率（不含融券费）：佣金双边各 3bps，冲击滑点双边各 8bps，印花税仅卖出单边征收（2023-08-28 前 10bps、当日起 5bps）。据此买入单边 11bps；卖出单边 2023-08-28 前 21bps、当日起 16bps；完整一买一卖合计 32bps / 27bps。
@@ -18,16 +19,15 @@ RAW_DIR = DATA_DIR / "rawdata"
 PROCESSED_DIR = DATA_DIR / "processed_data"
 CACHE_DIR = DATA_DIR / "cache"
 LEGACY_FACTOR_DIR = DATA_DIR / "factor"
-LEGACY_BACKTEST_DIR = DATA_DIR / "backtest"
 FACTOR_V2_DIR = DATA_DIR / "factor_v2"
 RESULTS_DIR = DATA_DIR / "results"
 TABLES_DIR = RESULTS_DIR / "tables"
 FIGURES_DIR = RESULTS_DIR / "figures"
 
 PRICE_CACHE = CACHE_DIR / "prices_all_a_qfq.csv"
+OPEN_PRICE_CACHE = CACHE_DIR / "prices_all_a_qfq_open.csv"
 NEWS_EMBED_CACHE = CACHE_DIR / "news_embeddings.npy"
 PROTO_EMBED_CACHE = CACHE_DIR / "dict_proto_embeddings.npy"
-LEGACY_FACTOR_DATA = LEGACY_BACKTEST_DIR / "factor_data.csv"
 
 # 新闻样本边界（含首尾）
 NEWS_SAMPLE_START = "2022-01-01 00:00:00"
